@@ -408,6 +408,19 @@ authentication, connection limits, and keep-alive settings. Restart OmniRoute af
 changing it because dispatchers are cached and relay agents are created at startup.
 The switch does not control wreq TLS fingerprinting or provider-specific transports.
 
+The direct fresh-socket retry and the connect-time-guarded egress used for operator base URLs
+(every `openai-compatible-*` / `anthropic-compatible-*` node) always use HTTP/1.1, whatever the
+switch says: their contract is one new socket per request, and HTTP/2 would multiplex every
+concurrent request to a host onto one shared session.
+
+Pooled direct HTTP/2 sessions are PINGed every `OMNIROUTE_UPSTREAM_H2_PING_INTERVAL_MS`
+(default `60000`). A session that receives nothing for `OMNIROUTE_UPSTREAM_H2_DEAD_PEER_MS`
+(default `90000`, the interval plus 30 s) while requests or PINGs are outstanding is destroyed
+and reconnected, so a connection the network dropped silently stops taking requests within
+about a minute and a half instead of after the kernel's ~15 min retransmission timeout. The
+timeout must exceed the interval (an invalid value falls back to the default); `0` disables the
+watchdog. Restart OmniRoute after changing either value.
+
 | Variable                                 | Default   | Source File                                    | Description                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------------------------- | --------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ENABLE_SOCKS5_PROXY`                    | `true`    | `open-sse/executors`                           | Enable SOCKS5 proxy agent for upstream calls. Opt-out with `false`.                                                                                                                                                                                                                                                                                                              |

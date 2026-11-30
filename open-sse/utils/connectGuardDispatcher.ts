@@ -6,7 +6,7 @@ import {
   isPrivateHost,
   type OutboundUrlGuardMode,
 } from "@/shared/network/outboundUrlGuard";
-import { getDispatcherOptions } from "./proxyDispatcher.ts";
+import { getFreshSocketDispatcherOptions } from "./proxyDispatcher.ts";
 
 /**
  * Connect-time outbound guard (DNS-rebinding, GHSA-cmhj-wh2f-9cgx).
@@ -89,16 +89,18 @@ const guardedDispatchers = new Map<ConnectGuardMode, Dispatcher>();
  * One instance per guard mode (the validation is per connect, so hosts can share it). Sockets are
  * not kept alive: this dispatcher bypasses the patched fetch's stale-socket retry, and a socket
  * that is never reused cannot be stale.
+ *
+ * That only holds over HTTP/1.1, so this dispatcher never negotiates HTTP/2: over HTTP/2 every
+ * concurrent request to one operator host (every `openai-compatible-*` node) shared a single
+ * session, and when that session's path went silent every new request queued on it until the
+ * kernel dropped the socket (~15 min) — see getFreshSocketDispatcherOptions().
  */
 export function getGuardedDispatcher(guard: ConnectGuardMode): Dispatcher {
   let dispatcher = guardedDispatchers.get(guard);
   if (!dispatcher) {
-    const options = getDispatcherOptions();
+    const options = getFreshSocketDispatcherOptions();
     dispatcher = new Agent({
       ...options,
-      keepAliveTimeout: 1,
-      keepAliveMaxTimeout: 1,
-      pipelining: 0,
       connect: {
         ...(options.connect as object),
         lookup: createGuardedLookup(guard),

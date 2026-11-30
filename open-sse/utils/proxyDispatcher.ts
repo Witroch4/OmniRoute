@@ -4,6 +4,7 @@ import { decodeUserinfo } from "@/shared/utils/decodeUserinfo";
 import { getUpstreamTimeoutConfig } from "@/shared/utils/runtimeTimeouts";
 import { stripIpv6Brackets, detectIpLiteralFamily, parseProxyFamily } from "./proxyFamily.ts";
 import { createSocksDispatcherWithFamily } from "./socksConnectorWithFamily.ts";
+import { createH2DeadPeerConnector } from "./h2DeadPeerWatchdog.ts";
 import {
   createRoundRobinDispatcher,
   getDefaultCachedDispatcher,
@@ -72,6 +73,55 @@ export function isUpstreamHttp2Enabled(
   return !["false", "0", "no", "off"].includes(raw);
 }
 
+/** undici's own HTTP/2 PING cadence, pinned here because the dead-peer watchdog is tuned to it. */
+const DEFAULT_UPSTREAM_H2_PING_INTERVAL_MS = 60_000;
+/** Extra silence tolerated beyond one ping interval before a pooled session is declared dead. */
+const UPSTREAM_H2_DEAD_PEER_GRACE_MS = 30_000;
+
+function parseNonNegativeIntegerEnv(raw: string | undefined): number | null {
+  if (raw == null || raw.trim() === "") return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/** PING interval of pooled upstream HTTP/2 sessions (`OMNIROUTE_UPSTREAM_H2_PING_INTERVAL_MS`). */
+export function getUpstreamH2PingIntervalMs(
+  env: Record<string, string | undefined> = process.env
+): number {
+  const raw = env.OMNIROUTE_UPSTREAM_H2_PING_INTERVAL_MS;
+  const parsed = parseNonNegativeIntegerEnv(raw);
+  if (parsed !== null && parsed > 0) return parsed;
+  if (raw != null && raw.trim() !== "") {
+    console.warn(
+      `[ProxyDispatcher] Invalid OMNIROUTE_UPSTREAM_H2_PING_INTERVAL_MS="${raw}". Using default ${DEFAULT_UPSTREAM_H2_PING_INTERVAL_MS}.`
+    );
+  }
+  return DEFAULT_UPSTREAM_H2_PING_INTERVAL_MS;
+}
+
+/**
+ * Silence after which a pooled upstream HTTP/2 session with data outstanding is destroyed
+ * (`OMNIROUTE_UPSTREAM_H2_DEAD_PEER_MS`, `0` disables). It must exceed the PING interval — a
+ * healthy peer answers every PING, so only a dead one stays silent longer — and a value that
+ * does not is replaced by the default (one interval plus a 30 s grace).
+ */
+export function getUpstreamH2DeadPeerMs(
+  env: Record<string, string | undefined> = process.env
+): number {
+  const pingIntervalMs = getUpstreamH2PingIntervalMs(env);
+  const fallback = pingIntervalMs + UPSTREAM_H2_DEAD_PEER_GRACE_MS;
+  const raw = env.OMNIROUTE_UPSTREAM_H2_DEAD_PEER_MS;
+  const parsed = parseNonNegativeIntegerEnv(raw);
+  if (parsed === 0) return 0;
+  if (parsed !== null && parsed > pingIntervalMs) return parsed;
+  if (raw != null && raw.trim() !== "") {
+    console.warn(
+      `[ProxyDispatcher] Invalid OMNIROUTE_UPSTREAM_H2_DEAD_PEER_MS="${raw}" (must be 0 or above the ${pingIntervalMs} ms PING interval). Using default ${fallback}.`
+    );
+  }
+  return fallback;
+}
+
 export function getDispatcherOptions(
   hostname?: string,
   env: Record<string, string | undefined> = process.env
@@ -119,6 +169,58 @@ export function getDispatcherOptions(
         ? LOCAL_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS
         : 1000,
     } as ProxyAgent.Options["proxyTls"],
+  };
+}
+
+/**
+ * Options for dispatchers whose contract is one fresh socket per request: the fresh-socket retry
+ * and the connect-time-guarded egress (`connectGuardDispatcher.ts`). HTTP/2 breaks that contract.
+ * undici multiplexes every concurrent request to an origin onto one session, and
+ * `keepAliveTimeout` only closes a session once it has no open stream, so under steady traffic a
+ * single session carries everything — and one the network silently dropped swallows every new
+ * request until the kernel gives up on the socket (~15 min). HTTP/1.1 keeps one request per
+ * socket, which is what these dispatchers promise; a dead socket then costs one request.
+ */
+export function getFreshSocketDispatcherOptions(
+  hostname?: string,
+  env: Record<string, string | undefined> = process.env
+) {
+  const options = getDispatcherOptions(hostname, env);
+  return {
+    ...options,
+    allowH2: false,
+    keepAliveTimeout: 1,
+    keepAliveMaxTimeout: 1,
+    pipelining: 0,
+    connect: { ...options.connect, allowH2: false } as typeof options.connect,
+  };
+}
+
+/**
+ * Pooled HTTP/2 sessions get an explicit PING interval and a connector that destroys a session
+ * whose peer stopped answering (`h2DeadPeerWatchdog.ts`), so a silently dropped connection is
+ * replaced within about one interval plus the grace instead of after the kernel's ~15 min
+ * retransmission timeout. No-op on HTTP/1.1-only pools and when the watchdog is disabled.
+ */
+function withH2DeadPeerDetection(
+  options: ReturnType<typeof getDispatcherOptions>,
+  env: Record<string, string | undefined> = process.env
+) {
+  const deadPeerMs = getUpstreamH2DeadPeerMs(env);
+  if (!options.allowH2 || deadPeerMs <= 0) return options;
+  return {
+    ...options,
+    h2Options: { pingInterval: getUpstreamH2PingIntervalMs(env) },
+    // A function-valued `connect` skips undici's own merge of `allowH2` and the connect
+    // timeout, so both travel with the connector options.
+    connect: createH2DeadPeerConnector(
+      {
+        ...(options.connect as object),
+        allowH2: options.allowH2,
+        timeout: options.connectTimeout,
+      },
+      { deadPeerMs }
+    ),
   };
 }
 
@@ -200,7 +302,7 @@ function getDefaultDispatcherOptions(env: Record<string, string | undefined> = p
 }
 
 function createRoundRobinDirectDispatcher(connectionLimit: number, hostname?: string): Dispatcher {
-  const baseOptions = getDispatcherOptions(hostname);
+  const baseOptions = withH2DeadPeerDetection(getDispatcherOptions(hostname));
   const perAgentOptions = {
     ...baseOptions,
     connections: 1,
@@ -239,9 +341,11 @@ export function getDefaultDispatcher(hostname?: string): Dispatcher {
  * close idle keep-alive sockets within that window, so the next request that
  * reuses the pooled socket fails — and these failures arrive in bursts (#4252).
  * Retrying on the SAME pooled dispatcher can grab ANOTHER stale socket, so the
- * retry uses this no-keep-alive / no-pipelining dispatcher (mirroring the proxy
- * dispatcher mitigation) to force a fresh socket. Healthy keep-alive reuse on
- * the first attempt is preserved — only the retry pays the fresh-socket cost.
+ * retry uses this no-keep-alive / no-pipelining HTTP/1.1 dispatcher (mirroring
+ * the proxy dispatcher mitigation) to force a fresh socket — see
+ * getFreshSocketDispatcherOptions() for why it never negotiates HTTP/2. Healthy
+ * keep-alive reuse on the first attempt is preserved — only the retry pays the
+ * fresh-socket cost.
  *
  * Local-egress hostnames (host.docker.internal / *.internal / *.local) route
  * to a parallel retry cache so a fresh-socket retry cannot pick up a stale
@@ -251,24 +355,14 @@ export function getRetryDispatcher(hostname?: string): Dispatcher {
   if (isLocalEgressHostname(hostname)) {
     let dispatcher = getLocalRetryCachedDispatcher();
     if (!dispatcher) {
-      dispatcher = new Agent({
-        ...getDispatcherOptions(hostname),
-        keepAliveTimeout: 1,
-        keepAliveMaxTimeout: 1,
-        pipelining: 0,
-      });
+      dispatcher = new Agent(getFreshSocketDispatcherOptions(hostname));
       setLocalRetryCachedDispatcher(dispatcher);
     }
     return dispatcher;
   }
   let dispatcher = getRetryCachedDispatcher();
   if (!dispatcher) {
-    dispatcher = new Agent({
-      ...getDispatcherOptions(),
-      keepAliveTimeout: 1,
-      keepAliveMaxTimeout: 1,
-      pipelining: 0,
-    });
+    dispatcher = new Agent(getFreshSocketDispatcherOptions());
     setRetryCachedDispatcher(dispatcher);
   }
   return dispatcher;
