@@ -21,6 +21,7 @@ const providers = await import("../../src/lib/db/providers.ts");
 const sessionManager = await import("../../open-sse/services/sessionManager.ts");
 const usageHistory = await import("../../src/lib/usage/usageHistory.ts");
 const sessionsRoute = await import("../../src/app/api/sessions/route.ts");
+const keyConcurrency = await import("../../src/sse/handlers/chat/apiKeyConcurrency.ts");
 
 const OWNER_A = "vlo_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const OWNER_B = "vlo_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
@@ -332,7 +333,11 @@ test("sessions API deduplicates projection warnings per contiguous outage", asyn
   };
   const nowMock = mock.method(Date, "now", () => BASE_TIME);
   sessionManager.touchSession("legacy-fallback", "legacy-connection");
-  sessionManager.registerKeySession("legacy-key", "legacy-fallback");
+  // byApiKey reports requests in flight per key (the key's simultaneous-request cap).
+  const inFlightRequest = {};
+  await keyConcurrency.acquireApiKeyConcurrencySlot(inFlightRequest, "legacy-key", 2, null, {
+    OMNIROUTE_API_KEY_CONCURRENCY_WAIT_MS: "0",
+  });
 
   const db = core.getDbInstance();
   const originalPrepare = db.prepare.bind(db);
@@ -391,6 +396,7 @@ test("sessions API deduplicates projection warnings per contiguous outage", asyn
       assert.equal(observableOutput.includes(String(forbidden)), false);
     }
   } finally {
+    keyConcurrency.releaseApiKeyConcurrencySlot(inFlightRequest);
     warnMock.mock.restore();
     prepareMock.mock.restore();
     nowMock.mock.restore();

@@ -9,6 +9,7 @@ import { APP_CONFIG } from "@/shared/constants/config";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { isAuthenticated } from "@/shared/utils/apiAuth";
 import { requireManagementAuth } from "@/lib/api/requireManagementAuth";
+import { getApiKeyInFlightCounts } from "@/sse/handlers/chat/apiKeyConcurrency";
 
 /**
  * GET /api/monitoring/health — System health overview
@@ -265,14 +266,12 @@ async function rebuildHealthPayload(generation: number): Promise<unknown> {
     sessionManagerModule.status === "fulfilled"
       ? readHealthValue("active sessions", () => sessionManagerModule.value.getActiveSessions(), [])
       : [];
-  const activeSessionsByKey =
-    sessionManagerModule.status === "fulfilled"
-      ? readHealthValue(
-          "active sessions by key",
-          () => sessionManagerModule.value.getAllActiveSessionCountsByKey(),
-          {}
-        )
-      : {};
+  // Per key: requests in flight under the key's simultaneous-request cap (`maxSessions`).
+  const activeSessionsByKey = readHealthValue(
+    "requests in flight by key",
+    () => getApiKeyInFlightCounts(),
+    {}
+  );
   const credentialHealth =
     credentialHealthModule.status === "fulfilled"
       ? readHealthValue(

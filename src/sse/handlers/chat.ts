@@ -5,6 +5,11 @@ import { resolveChatRequestBody } from "./requestBody";
 import { getComboCredentialAvailability } from "./comboCredentialAvailability.ts";
 import * as chatAdmission from "./chatAdmission.ts";
 import { buildClientRawRequest, resolveDispatchClientRawRequest } from "./chat/clientRawRequest.ts";
+import {
+  acquireApiKeyConcurrencySlot,
+  resolveApiKeyConcurrencyLimit,
+  withApiKeyConcurrencyRelease,
+} from "./chat/apiKeyConcurrency.ts";
 export { buildClientRawRequest, resolveDispatchClientRawRequest };
 import { normalizeReasoningRequest } from "@/shared/reasoning/effortStandardization";
 import { isDetailedLoggingEnabled } from "@/lib/db/detailedLogs";
@@ -214,9 +219,6 @@ import {
   generateSessionId as generateStableSessionId,
   touchSession,
   extractExternalSessionId,
-  checkSessionLimit,
-  registerKeySession,
-  isSessionRegisteredForKey,
 } from "@omniroute/open-sse/services/sessionManager.ts";
 import { startQuotaMonitor } from "@omniroute/open-sse/services/quotaMonitor.ts";
 import { isFallbackDecision } from "@omniroute/open-sse/services/emergencyFallback.ts";
@@ -1085,22 +1087,34 @@ async function handleChatImplementation(
     });
   }
 
-  // T08: per-key active session limit (0 = unlimited).
-  if (apiKeyInfo?.id && sessionId) {
-    const maxSessions =
-      typeof apiKeyInfo.maxSessions === "number" && apiKeyInfo.maxSessions > 0
-        ? apiKeyInfo.maxSessions
-        : 0;
-
-    if (maxSessions > 0 && !isSessionRegisteredForKey(apiKeyInfo.id, sessionId)) {
-      const sessionViolation = checkSessionLimit(apiKeyInfo.id, maxSessions);
-      if (sessionViolation) {
-        return withSessionHeader(
-          errorResponse(HTTP_STATUS.RATE_LIMITED, sessionViolation.message),
-          sessionId
-        );
-      }
-      registerKeySession(apiKeyInfo.id, sessionId);
+  // Per-key cap on simultaneous requests: the key's `maxSessions` field (0 = unlimited). The slot
+  // is held until the response body ends — released by withApiKeyConcurrencyRelease below. Over
+  // the cap the request waits briefly for a slot, then gets a 429 with Retry-After
+  // (see chat/apiKeyConcurrency.ts for why this replaced the old session-fingerprint limit).
+  const concurrencyLimit = resolveApiKeyConcurrencyLimit(apiKeyInfo?.maxSessions);
+  if (apiKeyInfo?.id && concurrencyLimit > 0) {
+    const slot = await acquireApiKeyConcurrencySlot(
+      request,
+      apiKeyInfo.id,
+      concurrencyLimit,
+      signal
+    );
+    if (!slot.ok) {
+      log.warn("CHAT", "API key concurrency cap reached", {
+        correlationId: reqId,
+        apiKeyName: apiKeyInfo.name,
+        limit: slot.limit,
+        retryAfterSeconds: slot.retryAfterSeconds,
+      });
+      return withSessionHeader(
+        errorResponse(
+          HTTP_STATUS.RATE_LIMITED,
+          `Too many simultaneous requests for this API key (limit ${slot.limit}). ` +
+            `Retry in ${slot.retryAfterSeconds}s.`,
+          { retryAfter: slot.retryAfterSeconds }
+        ),
+        sessionId
+      );
     }
   }
 
@@ -1632,7 +1646,9 @@ async function handleChatImplementation(
   );
 }
 
-export const handleChat = chatAdmission.withChatAdmission(handleChatImplementation);
+export const handleChat = chatAdmission.withChatAdmission(
+  withApiKeyConcurrencyRelease(handleChatImplementation)
+);
 
 function readEmptyStreamSiblingRecoveryFlag(): boolean {
   try {

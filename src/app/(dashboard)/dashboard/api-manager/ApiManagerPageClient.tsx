@@ -935,7 +935,7 @@ export default function ApiManagerPageClient() {
                       {hasSessionLimit && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-chart-3/10 text-chart-3 text-[11px] font-medium">
                           <Icon name="group" size={12} />
-                          Sessions: {activeSessions}/{maxSessions}
+                          Concurrent: {activeSessions}/{maxSessions}
                         </span>
                       )}
                       {deviceCount > 0 && (

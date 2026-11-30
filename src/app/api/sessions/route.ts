@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import {
   getActiveSessions,
   getActiveSessionCount,
-  getAllActiveSessionCountsByKey,
 } from "@omniroute/open-sse/services/sessionManager.ts";
+import { getApiKeyInFlightCounts } from "@/sse/handlers/chat/apiKeyConcurrency";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error";
 import { getExclusiveLeaseConnectionIds } from "@/lib/db/apiKeys";
 import { getExclusiveLeaseOccupancy } from "@/lib/db/exclusiveConnectionLeases";
@@ -22,7 +22,8 @@ export async function GET() {
   try {
     const sessions = getActiveSessions();
     const count = getActiveSessionCount();
-    const byApiKey = getAllActiveSessionCountsByKey();
+    // Requests in flight per API key — what the key's `maxSessions` cap counts.
+    const byApiKey = getApiKeyInFlightCounts();
     let exclusiveSessions: ExclusiveDashboardSession[] = [];
 
     try {
