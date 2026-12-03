@@ -5,6 +5,7 @@ import {
   sanitizeErrorMessage,
 } from "@omniroute/open-sse/utils/error.ts";
 import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
+import { buildOmniRouteResponseMetaHeaders } from "@/domain/omnirouteResponseMeta";
 import {
   createModelEchoTransform,
   projectPublicChatModel,
@@ -66,7 +67,7 @@ const publicModels = new WeakMap<Request, string>();
 function readPublicModel(body: unknown): string | undefined {
   if (!body || typeof body !== "object" || !("model" in body)) return undefined;
   const model = body.model;
-  return typeof model === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}$/.test(model)
+  return typeof model === "string" && /^\P{Cc}{1,256}$/u.test(model) && model.trim()
     ? model
     : undefined;
 }
@@ -84,7 +85,8 @@ async function projectChatSuccess(response: Response, model: string): Promise<Re
   for (const [name, value] of response.headers) {
     if (PUBLIC_SUCCESS_HEADER.test(name)) headers.set(name, value);
   }
-  headers.set("X-OmniRoute-Model", model);
+  const publicModelHeader = buildOmniRouteResponseMetaHeaders({ model })["X-OmniRoute-Model"];
+  headers.set("X-OmniRoute-Model", publicModelHeader);
   const contentType = headers.get("content-type") || "";
   let body: BodyInit | null = response.body;
   if (response.body && contentType.includes("text/event-stream")) {

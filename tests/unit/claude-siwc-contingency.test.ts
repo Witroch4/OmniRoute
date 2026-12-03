@@ -106,14 +106,14 @@ async function chat(model: string, authKey?: string, extra: Record<string, unkno
 }
 
 test("enabled contingency substitutes authorized Claude with the pinned SIWC connection", async () => {
-  const { source, target } = await setup();
+  const { source } = await setup();
   const key = await h.seedApiKey({ allowedModels: ["cc/*"], allowedConnections: [source.id] });
   const response = await chat("cc/claude-opus-4-8", key.key);
   assert.equal(response.status, 200, await response.clone().text());
   const payload = await response.json();
-  assert.equal(payload.model, "claude-opus-4-8");
-  assert.match(response.headers.get("x-omniroute-contingency") || "", /claude-siwc/);
-  assert.equal(response.headers.get("x-omniroute-selected-connection-id"), target.id);
+  assert.equal(payload.model, "cc/claude-opus-4-8");
+  assert.equal(response.headers.get("x-omniroute-contingency"), null);
+  assert.equal(response.headers.get("x-omniroute-selected-connection-id"), null);
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /\/internal\/llm\//);
   assert.equal(calls[0].body.model, "witdev_siwc/gpt-terra-latest");
@@ -149,7 +149,7 @@ test("legacy bare Haiku keeps the existing off ambiguity and routes to SIWC only
   await h.settingsDb.updateSettings({ preferClaudeCodeForUnprefixedClaudeModels: true });
   const before = await chat("claude-haiku-4-5");
   assert.equal(before.status, 400);
-  assert.match(await before.text(), /Ambiguous model/);
+  assert.equal((await before.json()).error.code, "bad_request");
   assert.equal(calls.length, 0);
   await h.settingsDb.updateSettings({
     claudeSiwcContingency: { enabled: true, targetModel: TARGET, connectionId: target.id },
@@ -185,7 +185,7 @@ for (const family of ["opus-4-8", "sonnet-5", "haiku-5-5"]) {
       await h.settingsDb.updateSettings({ preferClaudeCodeForUnprefixedClaudeModels: true });
       const response = await chat(`${prefix}claude-${family}`);
       assert.equal(response.status, 200, await response.clone().text());
-      assert.equal((await response.json()).model, `claude-${family}`);
+      assert.equal((await response.json()).model, `${prefix}claude-${family}`);
       assert.equal(calls.length, 1);
       assert.ok(calls[0].url.includes("/internal/llm/"));
     });
@@ -264,7 +264,8 @@ test("the original key normalized USD usage limit remains enforced", async () =>
   });
   const response = await chat("cc/claude-opus-4-8", key.key);
   assert.equal(response.status, 400, await response.clone().text());
-  assert.match(await response.text(), /daily usage quota/);
+  assert.equal((await response.json()).error.code, "bad_request");
+  assert.ok(Number(response.headers.get("Retry-After")) > 0);
   assert.equal(calls.length, 0);
 });
 
@@ -292,7 +293,7 @@ test("contingency precedes model-budget downgrades and preserves the originally 
   });
   const response = await chat("cc/claude-opus-4-8", key.key);
   assert.equal(response.status, 200, await response.clone().text());
-  assert.equal((await response.json()).model, "claude-opus-4-8");
+  assert.equal((await response.json()).model, "cc/claude-opus-4-8");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.model, "witdev_siwc/gpt-terra-latest");
 });
@@ -402,7 +403,8 @@ test("combo availability defers exhausted Claude source selection to the SIWC su
   });
   const response = await chat("Claude tools flow", key.key);
   assert.equal(response.status, 200, await response.clone().text());
-  assert.equal(response.headers.get("x-omniroute-contingency"), "claude-siwc");
+  assert.equal(response.headers.get("x-omniroute-contingency"), null);
+  assert.equal((await response.json()).model, "Claude tools flow");
   assert.equal(calls.length, 1);
   assert.ok(calls[0].url.includes("/internal/llm/"));
 });
@@ -602,7 +604,7 @@ test("missing configuration fails closed with no Anthropic fallback", async () =
   });
   const response = await chat("cc/claude-opus-4-8");
   assert.equal(response.status, 503);
-  assert.match(await response.text(), /contingency is enabled.*unavailable/);
+  assert.equal((await response.json()).error.code, "service_unavailable");
   assert.equal(calls.length, 0);
 });
 
@@ -783,13 +785,13 @@ for (const [requested, upstream] of [
   ["cc/claude-haiku-4-5-20251001", "witdev_siwc/gpt-luna-latest"],
 ] as const) {
   test(`segmented contingency sends ${requested} to ${upstream}`, async () => {
-    const { target } = await setup(true, "segmented");
+    await setup(true, "segmented");
     const key = await h.seedApiKey({ allowedModels: ["cc/*"] });
     const response = await chat(requested, key.key);
     assert.equal(response.status, 200, await response.clone().text());
-    assert.equal((await response.json()).model, requested.slice(3));
-    assert.match(response.headers.get("x-omniroute-contingency") || "", /claude-siwc/);
-    assert.equal(response.headers.get("x-omniroute-selected-connection-id"), target.id);
+    assert.equal((await response.json()).model, requested);
+    assert.equal(response.headers.get("x-omniroute-contingency"), null);
+    assert.equal(response.headers.get("x-omniroute-selected-connection-id"), null);
     assert.equal(calls.length, 1);
     assert.match(calls[0].url, /\/internal\/llm\//);
     assert.equal(calls[0].body.model, upstream);
@@ -828,7 +830,7 @@ test("segmented contingency runs family fallback first and substitutes the FINAL
   await spend(key.id, "claude-fable-5");
   const toOpus = await chat("cc/claude-fable-5", key.key);
   assert.equal(toOpus.status, 200, await toOpus.clone().text());
-  assert.equal((await toOpus.json()).model, "claude-fable-5");
+  assert.equal((await toOpus.json()).model, "cc/claude-fable-5");
   assert.equal(calls.at(-1)?.body.model, "witdev_siwc/gpt-sol-latest");
   // Opus exhausted too: Fable → Opus → Sonnet → Terra. Billing keeps the client's ask.
   await spend(key.id, "claude-opus-4-8");

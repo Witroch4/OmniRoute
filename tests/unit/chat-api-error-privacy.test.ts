@@ -89,7 +89,7 @@ test("chat HTTP errors with non-JSON bodies still return a controlled error", as
 
 for (const streaming of [false, true]) {
   test(`a successful ${streaming ? "stream" : "JSON response"} reveals only the requested alias`, async () => {
-    const requested = { model: "client-alias" };
+    const requested = { model: "client alias" };
     const handle = withControlledChatErrors(
       async (_request: Request, _raw: null, _body: typeof requested) => {
         const headers = {
@@ -116,7 +116,7 @@ for (const streaming of [false, true]) {
     assert.equal(response.headers.get("x-omniroute-model"), requested.model);
     assert.equal(response.headers.get("x-omniroute-provider"), null);
     assert.equal(response.headers.get("x-siwc-resolved-model"), null);
-    assert.match(body, /client-alias/);
+    assert.match(body, /client alias/);
     assert.doesNotMatch(body, /hidden-model|private-router/);
     if (streaming) assert.match(body, /\[DONE\]/);
   });
