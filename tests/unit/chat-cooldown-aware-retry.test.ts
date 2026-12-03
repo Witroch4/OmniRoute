@@ -246,7 +246,7 @@ test("handleChat does not wait when the cooldown exceeds maxRetryIntervalSec", a
   assert.equal(fetchCalls, 0);
   assert.equal(response.status, 503);
   assert.match(body.error.message, /unavailable/i);
-  assert.match(body.error.message, /reset after/i);
+  assert.ok(Number(response.headers.get("Retry-After")) >= 1);
 });
 
 test("handleChat returns model_cooldown when every credential for the requested model is locked", async () => {
@@ -300,9 +300,28 @@ test("handleChat returns model_cooldown when every credential for the requested 
   assert.equal(response.status, 429);
   assert.equal(body.error.code, "model_cooldown");
   assert.equal(body.error.type, "rate_limit_error");
-  assert.equal(body.error.model, "gemini-2.5-pro");
+  assert.equal(body.error.model, undefined);
   assert.ok(body.error.reset_seconds >= 1);
   assert.ok(Number(response.headers.get("Retry-After")) >= 1);
+});
+
+test("an empty completion can fall back without locking the only connection's model", async () => {
+  const { isModelLocked } = await import("../../open-sse/services/accountFallback.ts");
+  const connection = await seedConnection("gemini", { apiKey: "gemini-empty-completion" });
+  const { id } = connection as unknown as { id: string };
+  const model = "gemini-2.5-pro";
+
+  const result = await auth.markAccountUnavailable(
+    id,
+    502,
+    "Provider returned empty content",
+    "gemini",
+    model
+  );
+
+  assert.equal(result.shouldFallback, true);
+  assert.equal(result.cooldownMs, 0);
+  assert.equal(isModelLocked("gemini", id, model), false);
 });
 
 test("handleChat retries a direct stream readiness timeout once, without cooldown-aware retry or account lockout", async () => {

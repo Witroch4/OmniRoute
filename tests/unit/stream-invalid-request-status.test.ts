@@ -22,10 +22,8 @@ for (const field of ["type", "code"]) {
         event,
         shape === "responses" ? "openai-responses" : shape
       );
-      assert.ok(
-        wire.includes("Synthetic request was rejected"),
-        "the refusal must still reach the client"
-      );
+      assert.match(wire, /Bad request/);
+      assert.doesNotMatch(wire, /Synthetic request was rejected/);
     });
   }
 }

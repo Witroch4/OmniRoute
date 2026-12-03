@@ -50,7 +50,7 @@ test("#15202: synthResponsesFailure() carries a string response.id", () => {
 });
 
 test("#15202: buildStreamErrorChunks() carries a string response.id", () => {
-  const chunks = buildStreamErrorChunks("upstream exploded", 502, FORMATS.OPENAI_RESPONSES);
+  const chunks = buildStreamErrorChunks(502, FORMATS.OPENAI_RESPONSES);
   const payload = parseSseData(new TextDecoder().decode(chunks[0]));
   assert.equal(payload.type, "response.failed");
   assertStringResponseId(payload, "streamHandler.buildStreamErrorChunks");

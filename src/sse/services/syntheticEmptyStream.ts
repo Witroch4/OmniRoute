@@ -1,14 +1,17 @@
 /**
  * True for the 502 OmniRoute synthesizes when an upstream stream ends without a
- * content block — NOT a provider-reported 502. Keyed off the exact message
- * emitted by `emitClaudeEmptyStreamErrorAndAbort` (open-sse/utils/stream.ts).
+ * content block — NOT a provider-reported 502. The readiness and non-streaming
+ * paths report the same failure as "Provider returned empty content".
  */
 export function isSyntheticEmptyStreamFailure(
   status: number,
   errorText: string | null | undefined
 ): boolean {
   if (status !== 502) return false;
-  return /empty response \(no content block\)/i.test(String(errorText || ""));
+  return (
+    errorText === "Provider returned empty content" ||
+    /empty response \(no content block\)/i.test(String(errorText || ""))
+  );
 }
 
 /**

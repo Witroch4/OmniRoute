@@ -46,19 +46,14 @@ export function credentialCooldownResponse(
       }`
     );
     return modelCooldownResponse({
-      model: cooldownModel,
       retryAfter: credentials.retryAfter,
-      retryAfterAt: typeof credentials.retryAfter === "string" ? credentials.retryAfter : null,
-      credentialsCoolingCount:
-        typeof credentials.connectionsCount === "number" ? credentials.connectionsCount : null,
     });
   }
 
   log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`);
   return unavailableResponse(
     status,
-    `[${provider}/${model}] ${errorMsg}`,
-    credentials.retryAfter,
-    credentials.retryAfterHuman
+    "The requested model is temporarily unavailable. Try again later.",
+    credentials.retryAfter
   );
 }

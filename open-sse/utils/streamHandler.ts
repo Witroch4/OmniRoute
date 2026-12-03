@@ -4,7 +4,7 @@ import type { StreamControllerOptions } from "./streamControllerTypes.ts";
 import { trackPendingRequest } from "@/lib/usageDb";
 import { STREAM_ACTIVE_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from "../config/constants.ts";
 import { FORMATS } from "../translator/formats.ts";
-import { buildErrorBody } from "./error.ts";
+import { buildControlledErrorBody, sanitizeErrorMessage } from "./error.ts";
 import { PENDING_REQUEST_CLEARED_MARKER } from "./stream.ts";
 import { createCompletedResponsesToolHandoffWatcher } from "./responsesToolHandoff.ts";
 import { createStreamContentWatcher, type StreamContentWatcher } from "./streamReadiness.ts";
@@ -167,10 +167,6 @@ function getErrorStatusCode(error: unknown): number {
     }
   }
   return 502;
-}
-
-function getPublicErrorMessage(errorMsg: string, statusCode: number): string {
-  return buildErrorBody(statusCode, errorMsg).error.message;
 }
 
 function isDeadlineAbortReason(reason: unknown): reason is Error {
@@ -417,7 +413,7 @@ export function createStreamController({
       }
 
       if (error instanceof Error) {
-        logStream(`error: ${getPublicErrorMessage(error.message, getErrorStatusCode(error))}`);
+        logStream(`error: ${sanitizeErrorMessage(error)}`);
         return;
       }
       logStream("error: unknown");
@@ -458,13 +454,9 @@ export function createStreamController({
   return controller;
 }
 
-export function buildStreamErrorChunks(
-  errorMsg: string,
-  statusCode: number,
-  clientResponseFormat?: string | null
-) {
+export function buildStreamErrorChunks(statusCode: number, clientResponseFormat?: string | null) {
   const statusMapping = getStreamErrorStatusMapping(statusCode);
-  const publicErrorMessage = getPublicErrorMessage(errorMsg, statusCode);
+  const publicErrorMessage = buildControlledErrorBody(statusCode).error.message;
 
   if (isResponsesClientFormat(clientResponseFormat)) {
     const errorEvent = {
@@ -756,7 +748,6 @@ export function createDisconnectAwareStream(
               );
               try {
                 for (const chunk of buildStreamErrorChunks(
-                  silentClose.reason,
                   502,
                   streamController.clientResponseFormat
                 )) {
@@ -805,12 +796,10 @@ export function createDisconnectAwareStream(
           streamController.handleError(error);
 
           // T35: Encapsulate mid-stream errors as SSE events instead of abruptly aborting
-          const errorMsg = getErrorMessage(error);
           const statusCode = getErrorStatusCode(error);
 
           try {
             for (const chunk of buildStreamErrorChunks(
-              errorMsg,
               statusCode,
               streamController.clientResponseFormat
             )) {

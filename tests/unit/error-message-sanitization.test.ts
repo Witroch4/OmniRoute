@@ -450,10 +450,9 @@ test("buildModelCooldownBody returns the public cooldown error payload shape", a
 
   assert.deepEqual(body, {
     error: {
-      message: "All credentials for model gpt-4o are cooling down",
+      message: "The requested model is temporarily unavailable. Try again later.",
       type: "rate_limit_error",
       code: "model_cooldown",
-      model: "gpt-4o",
       reset_seconds: 2,
     },
   });

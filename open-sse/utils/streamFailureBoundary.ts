@@ -50,10 +50,9 @@ export function createStreamFailureAborter(context: AborterContext) {
         console.debug("[STREAM] onFailure callback error:", error);
       }
     }
-    let safeMessage = publicMessage || "Upstream failure";
+    const safeMessage = publicMessage || "Upstream failure";
     if (options.notifyComplete && context.onComplete) {
       const body = buildErrorBody(failure.status, failure.message);
-      safeMessage = body.error.message;
       try {
         context.onComplete({
           status: failure.status,
@@ -62,7 +61,7 @@ export function createStreamFailureAborter(context: AborterContext) {
           ttft: context.timing.ttftMs(),
           itlMs: context.timing.avgItlMs(),
           interrupted: context.timing.interrupted,
-          error: safeMessage,
+          error: body.error.message,
           errorCode: failure.code,
           providerPayload: context.buildProviderPayload(),
           clientPayload: context.buildClientPayload(body),

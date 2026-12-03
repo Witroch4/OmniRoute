@@ -64,7 +64,7 @@ test("a key at its simultaneous-request cap gets 429 with Retry-After; a free sl
   assert.equal(refused.status, 429);
   assert.equal(refused.headers.get("Retry-After"), "30");
   assert.equal(await concurrencyRefusal(refused), true);
-  assert.match(await refused.text(), /limit 1/);
+  assert.equal((await refused.json()).error.code, "api_key_concurrency_limit");
 
   concurrency.releaseApiKeyConcurrencySlot(inFlight);
   const admitted = await chatHandler.handleChat(chatRequest(created.key));

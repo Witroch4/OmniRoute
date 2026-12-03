@@ -1,6 +1,6 @@
 import { FORMATS } from "../translator/formats.ts";
 import { isContentPolicyRefusal } from "./contentPolicyError.ts";
-import { buildErrorBody, sanitizeErrorMessage } from "./error.ts";
+import { buildControlledErrorBody, sanitizeErrorMessage } from "./error.ts";
 import { classifyProviderSafetyError, isProviderSafetyStopsEnabled } from "./providerSafety.ts";
 import { projectResponsesFailureOutput } from "./responsesFailureOutput.ts";
 import { SYNTHETIC_RESPONSES_SEQUENCE_NUMBER } from "./responsesSequence.ts";
@@ -47,7 +47,7 @@ export function projectCompletedStreamError(
 ): JsonRecord | null {
   if (!failure) return null;
   const status = Number.isInteger(failure.status) ? failure.status : 502;
-  return buildErrorBody(status, failure.message, undefined, {
+  return buildControlledErrorBody(status, {
     type: failure.type ?? "server_error",
     // PROVIDER_SAFETY_STOPS_TERMINAL (#17049) keeps the upstream code; off, the status is the code.
     code:
@@ -71,7 +71,6 @@ const RESPONSES_FAILURE_SCALAR_FIELDS = [
   "created_at",
   "completed_at",
   "background",
-  "model",
   "max_output_tokens",
   "max_tool_calls",
   "parallel_tool_calls",
@@ -93,9 +92,6 @@ function projectResponsesFailureString(key: string, value: string): string {
     (key === "id" || key === "previous_response_id") &&
     !/^[A-Za-z0-9][\w.:-]{0,511}$/.test(value)
   ) {
-    return "[REDACTED]";
-  }
-  if (key === "model" && !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(value)) {
     return "[REDACTED]";
   }
   return sanitized;
@@ -295,7 +291,7 @@ export function projectStreamFailureEvent(payload: unknown): ProjectedStreamFail
   const internalFailure = normalizeStreamFailurePayload(record);
   if (!internalFailure) return null;
 
-  const publicError = buildErrorBody(internalFailure.status, internalFailure.message, undefined, {
+  const publicError = buildControlledErrorBody(internalFailure.status, {
     type: internalFailure.type ?? "server_error",
     code: internalFailure.code ?? "stream_error",
   }).error;
@@ -333,7 +329,7 @@ export function formatTranslatedStreamError(payload: unknown, sourceFormat?: str
     code: "stream_error",
     type: "server_error",
   };
-  const errorBody = buildErrorBody(failure.status, failure.message, undefined, {
+  const errorBody = buildControlledErrorBody(failure.status, {
     type: failure.type ?? "server_error",
     code: failure.code ?? "stream_error",
   });

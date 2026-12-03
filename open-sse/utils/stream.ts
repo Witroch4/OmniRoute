@@ -49,7 +49,7 @@ import {
   shouldDropResponsesCommentaryEvent,
   createTranslateCommentaryFilter,
 } from "./responsesCommentaryDrop.ts";
-import { buildErrorBody } from "./error.ts";
+import { buildControlledErrorBody } from "./error.ts";
 import { parseTextualToolCallCandidate, isValidToolCallHeaderPrefix } from "./textualToolCall.ts";
 import { stripObfuscationZeroWidth } from "./zeroWidth.ts";
 import {
@@ -1166,7 +1166,7 @@ export function createSSEStream(options: StreamOptions = {}) {
     console.warn(
       `[STREAM] Empty Claude stream at flush - emitting error (${provider || "provider"}:${model || "unknown"})`
     );
-    const errorBody = buildErrorBody(502, msg);
+    const errorBody = buildControlledErrorBody(502, { code: "empty_response" });
     const errorEvent: Record<string, unknown> = { type: "error", error: errorBody.error };
     const errOutput = formatSSE(errorEvent, FORMATS.CLAUDE);
     reqLogger?.appendConvertedChunk?.(errOutput);
@@ -3103,7 +3103,7 @@ export function createSSEStream(options: StreamOptions = {}) {
               // terminal signal for the client.
             }
 
-            const errorBody = buildErrorBody(err.status, err.message);
+            const errorBody = buildControlledErrorBody(err.status, err);
             const publicErrorMessage = errorBody.error.message;
             err.streamSnapshot ??= buildStreamFailureSnapshot(providerPayloadCollector);
             abortStreamFailure(controller, err, publicErrorMessage, { notifyComplete: true });
@@ -3150,7 +3150,7 @@ export function createSSEStream(options: StreamOptions = {}) {
           // Record that failure before usage estimation or successful completion.
           if (state?.upstreamError) {
             const err = state.upstreamError;
-            const publicErrorMessage = buildErrorBody(err.status, err.message).error.message;
+            const publicErrorMessage = buildControlledErrorBody(err.status, err).error.message;
             err.streamSnapshot ??= buildStreamFailureSnapshot(providerPayloadCollector);
             abortStreamFailure(controller, err, publicErrorMessage, {
               notifyComplete: true,

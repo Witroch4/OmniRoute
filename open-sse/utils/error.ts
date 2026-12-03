@@ -94,6 +94,41 @@ export function buildErrorBody(
   return body;
 }
 
+const MODEL_UNAVAILABLE_MESSAGE =
+  "The requested model is temporarily unavailable. Try again later.";
+const CONTROLLED_ERROR_MESSAGES = new Map([
+  ["admission_aborted", "Request aborted"],
+  ["admission_oversized", "Request too large for current capacity"],
+  ["admission_lane_evicted", "Connection lane evicted"],
+  ["api_key_concurrency_limit", "Too many simultaneous requests for this API key."],
+  [
+    "gcp_project_required",
+    "GCP_PROJECT_REQUIRED: Configure a project at https://console.cloud.google.com/.",
+  ],
+  ["model_cooldown", MODEL_UNAVAILABLE_MESSAGE],
+  ["context_length_exceeded", "The request exceeds the model's context limit."],
+  ["insufficient_quota", "The usage limit has been reached."],
+  ["model_not_supported", "The requested model is not supported."],
+  ["empty_content", "The service returned an empty response."],
+  ["empty_response", "The service returned an empty response."],
+  ["client_disconnected", "Request aborted"],
+  ["quota_share_blocked", "The API key's usage limit has been reached."],
+]);
+
+/** Public inference errors may carry a known code and retry timing, never upstream prose. */
+export function buildControlledErrorBody(
+  statusCode: number,
+  classification?: ErrorBodyClassification
+): ErrorResponseBody {
+  const code = projectPublicErrorIdentifier(classification?.code, getErrorInfo(statusCode).code);
+  return buildErrorBody(
+    statusCode,
+    CONTROLLED_ERROR_MESSAGES.get(code.toLowerCase()) ?? getDefaultErrorMessage(statusCode),
+    undefined,
+    { ...classification, code }
+  );
+}
+
 /**
  * Sanitized auto-combo diagnostic trace surfaced on a combo terminal failure.
  * Contains ONLY provider/model ids, enumerated reason codes, and counts — never
@@ -763,47 +798,32 @@ export function providerCircuitOpenResponse(
 }
 
 export function buildModelCooldownBody({
-  model,
   retryAfterSec,
   retryAfterAt,
-  credentialsCoolingCount,
 }: {
   model?: string | null;
   retryAfterSec: number;
   retryAfterAt?: string | null;
   credentialsCoolingCount?: number | null;
 }): ModelCooldownErrorPayload {
-  const resolvedModel = projectPublicContextLabel(model);
   const resolvedRetryAfterAt = projectPublicRetryTimestamp(retryAfterAt);
   const resolvedResetSeconds =
     Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.max(Math.ceil(retryAfterSec), 1) : 1;
-  const resolvedCoolingCount =
-    typeof credentialsCoolingCount === "number" &&
-    Number.isFinite(credentialsCoolingCount) &&
-    credentialsCoolingCount > 0
-      ? Math.floor(credentialsCoolingCount)
-      : null;
 
   return {
     error: {
-      message: resolvedModel
-        ? `All credentials for model ${resolvedModel} are cooling down`
-        : "All credentials for the requested model are cooling down",
+      message: MODEL_UNAVAILABLE_MESSAGE,
       type: "rate_limit_error",
       code: "model_cooldown",
-      ...(resolvedModel ? { model: resolvedModel } : {}),
       reset_seconds: resolvedResetSeconds,
       ...(resolvedRetryAfterAt ? { retry_after: resolvedRetryAfterAt } : {}),
-      ...(resolvedCoolingCount ? { credentials_cooling: resolvedCoolingCount } : {}),
     },
   };
 }
 
 export function modelCooldownResponse({
-  model,
   retryAfter,
   retryAfterAt,
-  credentialsCoolingCount,
 }: {
   model?: string | null;
   retryAfter?: string | number | Date | null;
@@ -818,10 +838,8 @@ export function modelCooldownResponse({
         ? retryAfter
         : null;
   const body = buildModelCooldownBody({
-    model,
     retryAfterSec,
     retryAfterAt: resolvedRetryAfterAt,
-    credentialsCoolingCount,
   });
   return new Response(JSON.stringify(body), {
     status: 429,

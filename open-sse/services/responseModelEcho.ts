@@ -1,3 +1,5 @@
+import { projectStreamFailureEvent } from "../utils/streamErrorFormat.ts";
+
 /**
  * #1311: echo the client-requested model/alias name back in the response.
  *
@@ -245,9 +247,26 @@ export function echoModelInSseLine(line: string, echoModel: string | null | unde
  * split across two reads is still rewritten correctly. Used as the final pipe stage of
  * the streaming response when the echo setting is on.
  */
-export function createModelEchoTransform(echoModel: string | null | undefined): TransformStream {
+export function createModelEchoTransform(
+  echoModel: string | null | undefined,
+  hideRoutingDetails = false
+): TransformStream {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const projectLine = (line: string): string => {
+    if (!hideRoutingDetails) return echoModelInSseLine(line, echoModel);
+    if (line.startsWith(":") && !/^:(?:\s*(?:keepalive|heartbeat))?\s*$/.test(line)) return "";
+    if (!line.startsWith("data:")) return line;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]" || !data) return line;
+    try {
+      const decoded: unknown = JSON.parse(data);
+      const failure = projectStreamFailureEvent(decoded);
+      return `data: ${JSON.stringify(projectPublicChatModel(failure?.publicPayload ?? decoded, echoModel))}`;
+    } catch {
+      return "";
+    }
+  };
   let buffer = "";
   return new TransformStream({
     transform(chunk, controller) {
@@ -257,15 +276,38 @@ export function createModelEchoTransform(echoModel: string | null | undefined): 
       if (lastNewline === -1) return;
       const ready = buffer.slice(0, lastNewline + 1);
       buffer = buffer.slice(lastNewline + 1);
-      const rewritten = ready
-        .split("\n")
-        .map((line) => echoModelInSseLine(line, echoModel))
-        .join("\n");
+      const rewritten = ready.split("\n").map(projectLine).join("\n");
       controller.enqueue(encoder.encode(rewritten));
     },
     flush(controller) {
       const tail = buffer + decoder.decode();
-      if (tail) controller.enqueue(encoder.encode(echoModelInSseLine(tail, echoModel)));
+      if (tail) controller.enqueue(encoder.encode(projectLine(tail)));
     },
   });
+}
+
+/** Strip routing-only fields from the protocol envelope, leaving generated content intact. */
+export function projectPublicChatModel(obj: unknown, model: string | null | undefined): unknown {
+  if (Array.isArray(obj)) return obj.map((item) => projectPublicChatModel(item, model));
+  echoModelInObject(obj, model);
+  if (!obj || typeof obj !== "object") return obj;
+  const envelope = obj as Record<string, unknown>;
+  for (const part of [envelope, envelope.response, envelope.message]) {
+    if (!part || typeof part !== "object" || Array.isArray(part)) continue;
+    const fields = part as Record<string, unknown>;
+    for (const key of [
+      "provider",
+      "provider_id",
+      "model_id",
+      "served_model",
+      "resolved_model",
+      "upstream_model",
+      "requested_model",
+      "diagnostics",
+      "upstream_details",
+    ]) {
+      delete fields[key];
+    }
+  }
+  return envelope;
 }

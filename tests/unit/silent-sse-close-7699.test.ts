@@ -33,17 +33,13 @@ function decodeChunks(chunks: Uint8Array[]): string {
 }
 
 test("#7699 buildStreamErrorChunks (Claude) emits event:error AND event:message_stop", () => {
-  const chunks = buildStreamErrorChunks(
-    "Upstream stream error",
-    502,
-    FORMATS.CLAUDE
-  ) as Uint8Array[];
+  const chunks = buildStreamErrorChunks(502, FORMATS.CLAUDE) as Uint8Array[];
   const text = decodeChunks(chunks);
 
   // Must include an error event...
   assert.match(text, /event: error\r?\n/);
   assert.match(text, /"type":\s*"error"/);
-  assert.match(text, /"message":\s*"Upstream stream error"/);
+  assert.match(text, /"message":\s*"Bad gateway - upstream provider error"/);
 
   // ...AND a message_stop terminator so Anthropic SDK / Claude Code
   // don't see a silent mid-response close (#7699).
@@ -52,7 +48,7 @@ test("#7699 buildStreamErrorChunks (Claude) emits event:error AND event:message_
 });
 
 test("#7699 buildStreamErrorChunks (Claude) emits error before message_stop", () => {
-  const chunks = buildStreamErrorChunks("rate limited", 429, FORMATS.CLAUDE) as Uint8Array[];
+  const chunks = buildStreamErrorChunks(429, FORMATS.CLAUDE) as Uint8Array[];
   const text = decodeChunks(chunks);
 
   const errorIdx = text.indexOf("event: error");
@@ -63,7 +59,7 @@ test("#7699 buildStreamErrorChunks (Claude) emits error before message_stop", ()
 });
 
 test("#7699 buildStreamErrorChunks (OpenAI) still emits [DONE] terminator (unchanged)", () => {
-  const chunks = buildStreamErrorChunks("Upstream stream error", 502, null) as Uint8Array[];
+  const chunks = buildStreamErrorChunks(502, null) as Uint8Array[];
   const text = decodeChunks(chunks);
 
   // OpenAI format: finish_reason error + [DONE]
@@ -74,11 +70,7 @@ test("#7699 buildStreamErrorChunks (OpenAI) still emits [DONE] terminator (uncha
 });
 
 test("#7699 buildStreamErrorChunks (Responses) emits response.failed (unchanged)", () => {
-  const chunks = buildStreamErrorChunks(
-    "Upstream stream error",
-    502,
-    FORMATS.OPENAI_RESPONSES
-  ) as Uint8Array[];
+  const chunks = buildStreamErrorChunks(502, FORMATS.OPENAI_RESPONSES) as Uint8Array[];
   const text = decodeChunks(chunks);
 
   assert.match(text, /event: response\.failed\r?\n/);

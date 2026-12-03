@@ -535,7 +535,7 @@ test("handleNoCredentials returns Retry-After when every account is rate limited
 
   assert.equal(response.status, 429);
   assert.ok(Number(response.headers.get("Retry-After")) >= 1);
-  assert.match(json.error.message, /\[openai\/gpt-4o-mini\] Quota exceeded/);
+  assert.match(json.error.message, /temporarily unavailable/i);
 });
 
 test("handleNoCredentials returns structured model_cooldown when every credential for the model is cooling down", async () => {
@@ -562,9 +562,9 @@ test("handleNoCredentials returns structured model_cooldown when every credentia
   assert.equal(Number(response.headers.get("Retry-After")) >= 1, true);
   assert.equal(json.error.code, "model_cooldown");
   assert.equal(json.error.type, "rate_limit_error");
-  assert.equal(json.error.model, "gemini-2.5-pro");
+  assert.equal(json.error.model, undefined);
   assert.ok(json.error.reset_seconds >= 1);
-  assert.match(json.error.message, /cooling down/i);
+  assert.match(json.error.message, /temporarily unavailable/i);
 });
 
 test("handleNoCredentials returns 401 with re-auth hint when every connection is in a terminal state", async () => {

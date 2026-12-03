@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { resolveChatRequestBody } from "./requestBody";
 import { getComboCredentialAvailability } from "./comboCredentialAvailability.ts";
 import * as chatAdmission from "./chatAdmission.ts";
+import { rememberPublicChatModel, withControlledChatErrors } from "./chat/publicErrors.ts";
 import { buildClientRawRequest, resolveDispatchClientRawRequest } from "./chat/clientRawRequest.ts";
 import {
   acquireApiKeyConcurrencySlot,
@@ -504,6 +505,7 @@ async function handleChatImplementation(
   }
 
   if ((body = rejectPayload(body, request, reqId)) instanceof Response) return body;
+  rememberPublicChatModel(request, body);
   // Only the server's policy resolver may attach execution directives or route traces.
   // Discard lookalike JSON fields supplied by callers before evaluating any rule.
   if (body && typeof body === "object") {
@@ -1109,9 +1111,8 @@ async function handleChatImplementation(
       return withSessionHeader(
         errorResponse(
           HTTP_STATUS.RATE_LIMITED,
-          `Too many simultaneous requests for this API key (limit ${slot.limit}). ` +
-            `Retry in ${slot.retryAfterSeconds}s.`,
-          { retryAfter: slot.retryAfterSeconds }
+          "Too many simultaneous requests for this API key.",
+          { code: "api_key_concurrency_limit", retryAfter: slot.retryAfterSeconds }
         ),
         sessionId
       );
@@ -1646,8 +1647,8 @@ async function handleChatImplementation(
   );
 }
 
-export const handleChat = chatAdmission.withChatAdmission(
-  withApiKeyConcurrencyRelease(handleChatImplementation)
+export const handleChat = withControlledChatErrors(
+  chatAdmission.withChatAdmission(withApiKeyConcurrencyRelease(handleChatImplementation))
 );
 
 function readEmptyStreamSiblingRecoveryFlag(): boolean {
@@ -2299,14 +2300,6 @@ async function handleSingleModelChat(
         // SSE event (code `insufficient_quota` → the client treats it as a
         // non-retryable quota error and shows the usage-limit message).
         if (body?.stream === true && provider === "codex" && credentials?.allRateLimited) {
-          const reason =
-            (typeof credentials.lastError === "string" && credentials.lastError) ||
-            (typeof lastError === "string" && lastError) ||
-            "All Codex accounts have reached their usage limit";
-          const human =
-            typeof credentials.retryAfterHuman === "string" && credentials.retryAfterHuman
-              ? ` (${credentials.retryAfterHuman})`
-              : "";
           const sseHeaders = new Headers();
           sseHeaders.set("content-type", "text/event-stream; charset=utf-8");
           sseHeaders.set("cache-control", "no-cache, no-transform");
@@ -2320,7 +2313,7 @@ async function handleSingleModelChat(
             }
           }
           return withSelectedConnectionHeader(
-            new Response(buildCodexExhaustedStreamBody(`${reason}${human}`), {
+            new Response(buildCodexExhaustedStreamBody("The usage limit has been reached."), {
               status: 200,
               statusText: "OK",
               headers: sseHeaders,
