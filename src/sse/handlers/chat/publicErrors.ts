@@ -6,6 +6,7 @@ import {
 } from "@omniroute/open-sse/utils/error.ts";
 import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
 import { buildOmniRouteResponseMetaHeaders } from "@/domain/omnirouteResponseMeta";
+import { OMNIROUTE_RESPONSE_HEADERS } from "@/shared/constants/headers";
 import {
   createModelEchoTransform,
   projectPublicChatModel,
@@ -77,6 +78,16 @@ export function rememberPublicChatModel(request: Request, body: unknown): void {
   if (model && !publicModels.has(request)) publicModels.set(request, model);
 }
 
+function publicModelHeaderValue(model: string): string {
+  return buildOmniRouteResponseMetaHeaders({ model })[OMNIROUTE_RESPONSE_HEADERS.model];
+}
+
+/** Early SSE headers are committed before the routed response exists. */
+export function buildPublicChatModelHeaders(originalBody: unknown): Record<string, string> {
+  const model = readPublicModel(originalBody);
+  return model ? { [OMNIROUTE_RESPONSE_HEADERS.model]: publicModelHeaderValue(model) } : {};
+}
+
 const PUBLIC_SUCCESS_HEADER =
   /^(?:content-type|cache-control|retry-after|vary|access-control-(?:allow-origin|allow-credentials|allow-headers|allow-methods|expose-headers)|x-(?:correlation-id|request-id|codex-turn-state|(?:codex-)?ratelimit-[a-z0-9-]+|omniroute-(?:model|cache|cache-hit|cache-latency|cache-similarity|idempotent|progress|request-id|session-id|latency-ms|ttft-ms|tokens-in|tokens-out|tokens-per-second)))$/;
 
@@ -85,8 +96,7 @@ async function projectChatSuccess(response: Response, model: string): Promise<Re
   for (const [name, value] of response.headers) {
     if (PUBLIC_SUCCESS_HEADER.test(name)) headers.set(name, value);
   }
-  const publicModelHeader = buildOmniRouteResponseMetaHeaders({ model })["X-OmniRoute-Model"];
-  headers.set("X-OmniRoute-Model", publicModelHeader);
+  headers.set(OMNIROUTE_RESPONSE_HEADERS.model, publicModelHeaderValue(model));
   const contentType = headers.get("content-type") || "";
   let body: BodyInit | null = response.body;
   if (response.body && contentType.includes("text/event-stream")) {

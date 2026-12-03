@@ -1,4 +1,5 @@
 import { handleChat } from "@/sse/handlers/chat";
+import { buildPublicChatModelHeaders } from "@/sse/handlers/chat/publicErrors";
 import { generateRequestId } from "@/shared/utils/requestId";
 import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
 import { initTranslators } from "@omniroute/open-sse/translator/index.ts";
@@ -92,6 +93,7 @@ async function postHandler(request: any, context: any, preParsedBody: any = null
         thresholdMs: resolveKeepaliveThreshold(body?.model),
         keepaliveFrame: ANTHROPIC_PING_FRAME,
         correlationId,
+        extraHeaders: buildPublicChatModelHeaders(body),
         deadlineController,
       }
     );

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { handleChat } from "@/sse/handlers/chat";
+import {
+  buildPublicChatModelHeaders,
+  rememberPublicChatModel,
+} from "@/sse/handlers/chat/publicErrors";
 import { logAdmissionRejection } from "@/sse/handlers/admissionRejectionLog";
 import { CORS_HEADERS } from "@/shared/utils/cors";
 import { createInjectionGuard } from "@/middleware/promptInjectionGuard";
@@ -83,15 +87,14 @@ export async function withCodexPreferredModel(
     if (!changed) return { request, body };
 
     const rewrittenBody = { ...body, model };
-    return {
-      request: new Request(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body: JSON.stringify(rewrittenBody),
-        signal: request.signal,
-      }),
-      body: rewrittenBody,
-    };
+    const rewrittenRequest = new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: JSON.stringify(rewrittenBody),
+      signal: request.signal,
+    });
+    rememberPublicChatModel(rewrittenRequest, body);
+    return { request: rewrittenRequest, body: rewrittenBody };
   } catch {
     return { request, body: preParsedBody };
   }
@@ -235,7 +238,10 @@ async function postHandler(request: any) {
           intervalMs: SSE_HEARTBEAT_INTERVAL_MS,
         },
         errorFrame: OPENAI_RESPONSES_ERROR_FRAME,
-        extraHeaders: { "X-Correlation-Id": correlationId },
+        extraHeaders: {
+          "X-Correlation-Id": correlationId,
+          ...buildPublicChatModelHeaders(parsedBody),
+        },
         correlationId,
         deadlineController,
       });

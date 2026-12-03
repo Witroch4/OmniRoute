@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CORS_HEADERS, handleCorsOptions } from "@/shared/utils/cors";
 import { callCloudWithMachineId } from "@/shared/utils/cloud";
 import { handleChat } from "@/sse/handlers/chat";
+import { buildPublicChatModelHeaders } from "@/sse/handlers/chat/publicErrors";
 import { logAdmissionRejection } from "@/sse/handlers/admissionRejectionLog";
 import { generateRequestId } from "@/shared/utils/requestId";
 import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
@@ -336,7 +337,7 @@ export async function POST(request) {
         startupFrame: OPENAI_STARTUP_FRAME,
         errorFrame: OPENAI_CHAT_ERROR_FRAME,
         correlationId: reqId,
-        extraHeaders: { "X-Correlation-Id": reqId },
+        extraHeaders: { "X-Correlation-Id": reqId, ...buildPublicChatModelHeaders(parsedBody) },
         deadlineController: routeDeadlineController,
       });
       return withCompressionHeaderEcho(streamedResponse, compressionRequestHeader);
