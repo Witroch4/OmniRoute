@@ -1647,8 +1647,8 @@ async function handleChatImplementation(
   );
 }
 
-export const handleChat = withControlledChatErrors(
-  chatAdmission.withChatAdmission(withApiKeyConcurrencyRelease(handleChatImplementation))
+export const handleChat = chatAdmission.withChatAdmission(
+  withApiKeyConcurrencyRelease(withControlledChatErrors(handleChatImplementation))
 );
 
 function readEmptyStreamSiblingRecoveryFlag(): boolean {

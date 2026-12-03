@@ -14,7 +14,6 @@ import { inheritResponsePolicies } from "./responsePolicies.ts";
 import * as log from "../../utils/logger";
 
 type ErrorFields = {
-  message?: string;
   code?: string;
   type?: string;
   reason?: string;
@@ -31,15 +30,8 @@ export async function controlChatErrorResponse(response: Response): Promise<Resp
   const error = payload?.error;
   const retryHeader = parseRetryAfterHeader(response.headers);
   const retryAt = retryHeader ?? error?.reset_at ?? error?.retry_after;
-  // Legacy BYOP errors may carry only a fixed marker after upstream normalization.
-  const code =
-    response.status === 422 &&
-    typeof error?.message === "string" &&
-    error.message.startsWith("GCP_PROJECT_REQUIRED:")
-      ? "gcp_project_required"
-      : error?.code;
   const body = buildControlledErrorBody(response.status, {
-    code,
+    code: error?.code,
     type: error?.type,
     reason: error?.reason,
     retryAfter: retryAt,
@@ -85,7 +77,7 @@ export function rememberPublicChatModel(request: Request, body: unknown): void {
 }
 
 const PUBLIC_SUCCESS_HEADER =
-  /^(?:content-type|cache-control|retry-after|vary|access-control-(?:allow-origin|allow-credentials|allow-headers|allow-methods|expose-headers)|x-(?:correlation-id|request-id|codex-turn-state|(?:codex-)?ratelimit-[a-z0-9-]+|omniroute-(?:model|cache-hit|request-id|session-id|latency-ms|cost-usd|ttft-ms|tokens-per-second)))$/;
+  /^(?:content-type|cache-control|retry-after|vary|access-control-(?:allow-origin|allow-credentials|allow-headers|allow-methods|expose-headers)|x-(?:correlation-id|request-id|codex-turn-state|(?:codex-)?ratelimit-[a-z0-9-]+|omniroute-(?:model|cache|cache-hit|cache-latency|cache-similarity|idempotent|progress|request-id|session-id|latency-ms|ttft-ms|tokens-in|tokens-out|tokens-per-second)))$/;
 
 async function projectChatSuccess(response: Response, model: string): Promise<Response> {
   const headers = new Headers();

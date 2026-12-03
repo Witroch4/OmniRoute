@@ -51,6 +51,12 @@ export function credentialCooldownResponse(
   }
 
   log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`);
+  if (status === 422 && errorMsg.includes("GCP_PROJECT_REQUIRED:")) {
+    return errorResponse(status, "A required project is missing.", {
+      code: "gcp_project_required",
+      retryAfter: credentials.retryAfter,
+    });
+  }
   return unavailableResponse(
     status,
     "The requested model is temporarily unavailable. Try again later.",
