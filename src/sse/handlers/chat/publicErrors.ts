@@ -14,6 +14,7 @@ import { inheritResponsePolicies } from "./responsePolicies.ts";
 import * as log from "../../utils/logger";
 
 type ErrorFields = {
+  message?: string;
   code?: string;
   type?: string;
   reason?: string;
@@ -30,8 +31,15 @@ export async function controlChatErrorResponse(response: Response): Promise<Resp
   const error = payload?.error;
   const retryHeader = parseRetryAfterHeader(response.headers);
   const retryAt = retryHeader ?? error?.reset_at ?? error?.retry_after;
+  // Legacy BYOP errors may carry only a fixed marker after upstream normalization.
+  const code =
+    response.status === 422 &&
+    typeof error?.message === "string" &&
+    error.message.startsWith("GCP_PROJECT_REQUIRED:")
+      ? "gcp_project_required"
+      : error?.code;
   const body = buildControlledErrorBody(response.status, {
-    code: error?.code,
+    code,
     type: error?.type,
     reason: error?.reason,
     retryAfter: retryAt,
