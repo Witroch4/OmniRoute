@@ -2659,7 +2659,10 @@ async function handleSingleModelChat(
       // redispatch and repeat bootstrap within the same logical request.
       if (isAntigravityMissingProjectError(provider, result)) {
         markAntigravityMissingCloudCodeProject(credentials.connectionId);
-        return withSelectedConnectionHeader(result.response, credentials.connectionId);
+        return withSelectedConnectionHeader(
+          errorResponse(422, "A required project is missing.", { code: "gcp_project_required" }),
+          credentials.connectionId
+        );
       }
 
       const isAntigravityStreamReadinessFailure =

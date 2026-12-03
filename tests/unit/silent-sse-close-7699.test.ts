@@ -195,7 +195,7 @@ test("#7699 createDisconnectAwareStream still errors when upstream ends with NO 
 
   assert.match(text, /event: error\r?\n/);
   assert.match(text, /event: message_stop\r?\n/);
-  assert.match(text, /Provider returned empty content/);
+  assert.match(text, /Bad gateway - upstream provider error/);
   // Empty-content failure must NOT be masked as a max_tokens truncation.
   assert.doesNotMatch(text, /"stop_reason":\s*"max_tokens"/);
 });

@@ -255,12 +255,14 @@ export function createModelEchoTransform(
   const encoder = new TextEncoder();
   const projectLine = (line: string): string => {
     if (!hideRoutingDetails) return echoModelInSseLine(line, echoModel);
-    if (line.startsWith(":") && !/^:(?:\s*(?:keepalive|heartbeat))?\s*$/.test(line)) return "";
-    if (!line.startsWith("data:")) return line;
+    if (/^:(?:\s*(?:keepalive|heartbeat))?\s*$/.test(line)) return line;
+    if (/^event:\s*[a-z][a-z0-9_.]*\s*$/.test(line)) return line;
+    if (!line.startsWith("data:")) return "";
     const data = line.slice(5).trim();
     if (data === "[DONE]" || !data) return line;
     try {
       const decoded: unknown = JSON.parse(data);
+      if (!decoded || typeof decoded !== "object") return "";
       const failure = projectStreamFailureEvent(decoded);
       return `data: ${JSON.stringify(projectPublicChatModel(failure?.publicPayload ?? decoded, echoModel))}`;
     } catch {
@@ -303,6 +305,7 @@ export function projectPublicChatModel(obj: unknown, model: string | null | unde
       "resolved_model",
       "upstream_model",
       "requested_model",
+      "system_fingerprint",
       "diagnostics",
       "upstream_details",
     ]) {

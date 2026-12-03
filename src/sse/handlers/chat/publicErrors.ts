@@ -9,6 +9,7 @@ import {
   createModelEchoTransform,
   projectPublicChatModel,
 } from "@omniroute/open-sse/services/responseModelEcho.ts";
+import { projectStreamFailureEvent } from "@omniroute/open-sse/utils/streamErrorFormat.ts";
 import { inheritResponsePolicies } from "./responsePolicies.ts";
 import * as log from "../../utils/logger";
 
@@ -89,7 +90,15 @@ async function projectChatSuccess(response: Response, model: string): Promise<Re
   if (response.body && contentType.includes("text/event-stream")) {
     body = response.body.pipeThrough(createModelEchoTransform(model, true));
   } else if (response.body && contentType.includes("json")) {
-    body = JSON.stringify(projectPublicChatModel(await response.json(), model));
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object") {
+      return Response.json(buildControlledErrorBody(502), { status: 502 });
+    }
+    const failure = projectStreamFailureEvent(payload);
+    body = JSON.stringify(projectPublicChatModel(failure?.publicPayload ?? payload, model));
+  } else if (response.body) {
+    await response.body.cancel().catch(() => {});
+    return Response.json(buildControlledErrorBody(502), { status: 502 });
   }
   return inheritResponsePolicies(
     response,
