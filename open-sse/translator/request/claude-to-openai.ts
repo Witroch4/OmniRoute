@@ -467,6 +467,13 @@ function fixMissingToolResponses(messages) {
   }
 }
 
+// OpenAI requires `filename` whenever a file part carries inline `file_data`; without it
+// the Responses API answers 400 "Missing required parameter: 'input[N].content[0]'".
+// Claude Code's Read tool returns PDFs with no `title`, so supply a neutral name.
+function defaultDocumentFilename(mediaType: string): string {
+  return mediaType === "application/pdf" ? "document.pdf" : "document";
+}
+
 // Convert a Claude `document` block into an OpenAI content part. A base64 document
 // (Claude Code sends PDFs this way) becomes the Chat Completions `file` part, which
 // OpenAI accepts natively and geminiHelper turns into `inlineData`. Plain-text and URL
@@ -478,8 +485,10 @@ function convertClaudeDocumentBlock(block, preserveCacheControl = false): JsonRe
 
   if (source?.type === "base64" && typeof source.data === "string" && source.data) {
     const mediaType = source.media_type || "application/pdf";
-    const file: JsonRecord = { file_data: `data:${mediaType};base64,${source.data}` };
-    if (title) file.filename = title;
+    const file: JsonRecord = {
+      file_data: `data:${mediaType};base64,${source.data}`,
+      filename: title || defaultDocumentFilename(mediaType),
+    };
     part = { type: "file", file };
   } else if (source?.type === "text" && typeof source.data === "string" && source.data) {
     part = { type: "text", text: title ? `[${title}]\n${source.data}` : source.data };

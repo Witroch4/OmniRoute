@@ -51,7 +51,7 @@ test("base64 PDF document becomes an OpenAI file part with a data URI", () => {
   assert.equal(parts.length, 2);
   assert.deepEqual(parts[0], { type: "text", text: "Summarise this PDF." });
   assert.equal(parts[1].type, "file");
-  assert.deepEqual(parts[1].file, { file_data: PDF_DATA_URI });
+  assert.deepEqual(parts[1].file, { file_data: PDF_DATA_URI, filename: "document.pdf" });
 });
 
 test("document title is carried as the file name", () => {
@@ -78,7 +78,7 @@ test("base64 document without media_type defaults to application/pdf", () => {
       },
     ])
   );
-  assert.deepEqual(parts[1].file, { file_data: PDF_DATA_URI });
+  assert.deepEqual(parts[1].file, { file_data: PDF_DATA_URI, filename: "document.pdf" });
 });
 
 test("plain-text document becomes a text part carrying the document text", () => {
@@ -155,7 +155,7 @@ test("document returned inside a tool_result is lifted into a following user fil
   const parts = userParts(result);
   const file = parts.find((p) => p.type === "file");
   assert.ok(file, "expected the document lifted as a user file part");
-  assert.deepEqual(file.file, { file_data: PDF_DATA_URI });
+  assert.deepEqual(file.file, { file_data: PDF_DATA_URI, filename: "document.pdf" });
 });
 
 test("Claude → Antigravity keeps the PDF as Gemini inlineData", () => {
