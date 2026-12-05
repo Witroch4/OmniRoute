@@ -243,6 +243,7 @@ export function translateSseResponse(
     undefined,
     undefined,
     null,
+    null,
     GLM_STREAM_BUFFER_BYTES
   );
   const headers = cloneHeaders(response.headers);

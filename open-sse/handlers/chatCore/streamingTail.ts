@@ -753,7 +753,6 @@ export async function runStreamingTail(deps: StreamingTailDeps) {
       // The CLIENT's declared tools[]: an Anthropic-format client gets its own
       // tool-name casing back from any provider (OpenCode `read`, Claude Code `Read`).
       (body as Record<string, unknown> | null | undefined)?.tools ?? null,
-      undefined,
       // An upstream trusted to end a turn empty (the Claude SIWC contingency connection)
       // reaches a Claude client as an empty end_turn instead of an empty-response error.
       () => hasTrustedEmptyTurn(providerResponse)
