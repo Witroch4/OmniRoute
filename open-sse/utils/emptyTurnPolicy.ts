@@ -1,6 +1,7 @@
 import { getRegistryEntry } from "../config/providerRegistry.ts";
 
 type NativeProtocol = "openai" | "claude" | "openai-responses";
+export type EmptyTurnProtocol = NativeProtocol;
 type EmptyTurnExecution = {
   protocol: NativeProtocol;
   normalStop: boolean;
@@ -113,10 +114,36 @@ function observePart(state: EmptyTurnExecution, part: string, isSse: boolean) {
   }
 }
 
+/**
+ * Server-side grant for one connection whose empty `stop` is the model's own answer.
+ *
+ * The Claude SIWC contingency target is a compatible node (platform LiteLLM -> ChatGPT
+ * plan), so the URL rule above never trusts it; but its plan closes a turn with an empty
+ * assistant message on purpose (a `completed` response). Turning that into a 502 made
+ * Claude Code show an error and resend the identical prompt. Only the connection the
+ * operator configured for the contingency gets the grant; it still needs a normal stop.
+ */
+export function trustedEmptyTurnProtocolFor(
+  settings: Record<string, unknown> | null | undefined,
+  credentials: { connectionId?: unknown } | null | undefined
+): EmptyTurnProtocol | null {
+  const config = settings?.claudeSiwcContingency;
+  const connectionId =
+    config && typeof config === "object" && !Array.isArray(config)
+      ? (config as Record<string, unknown>).connectionId
+      : undefined;
+  return typeof connectionId === "string" &&
+    connectionId.length > 0 &&
+    credentials?.connectionId === connectionId
+    ? "openai"
+    : null;
+}
+
 export function markEmptyTurnExecution(
   response: Response,
   requestUrl: string,
-  credentials: Record<string, unknown>
+  credentials: Record<string, unknown>,
+  options: { trustedProtocol?: EmptyTurnProtocol | null } = {}
 ): Response {
   if (
     !response.ok ||
@@ -125,7 +152,7 @@ export function markEmptyTurnExecution(
     !(credentials.apiKey || credentials.accessToken)
   )
     return response;
-  const protocol = executionProtocol(response, requestUrl);
+  const protocol = options.trustedProtocol ?? executionProtocol(response, requestUrl);
   if (!protocol) return response;
   const state: EmptyTurnExecution = {
     protocol,
@@ -181,6 +208,27 @@ export function hasTrustedEmptyTurn(response: Response): boolean {
     state.normalStop &&
     (state.protocol !== "claude" || (state.messageStop && !state.openedBlock))
   );
+}
+
+/**
+ * The non-streaming OpenAI->Claude converter writes a "(empty response)" text block when the
+ * upstream answered with no content. For a trusted empty turn that placeholder would reach
+ * the client as fake assistant text (and the malformed-body check rejects it as a 502).
+ * Return the Claude body the streaming path produces instead: no content blocks, same stop.
+ */
+export function dropTrustedEmptyTurnPlaceholder(body: unknown): void {
+  if (!body || typeof body !== "object") return;
+  const message = body as Record<string, unknown>;
+  if (message.type !== "message" || !Array.isArray(message.content)) return;
+  if (message.stop_reason !== "end_turn" && message.stop_reason !== "stop_sequence") return;
+  const onlyPlaceholder = message.content.every(
+    (block) =>
+      !!block &&
+      typeof block === "object" &&
+      (block as Record<string, unknown>).type === "text" &&
+      ["", "(empty response)"].includes((block as Record<string, unknown>).text as string)
+  );
+  if (onlyPlaceholder) message.content = [];
 }
 
 export function inheritEmptyTurnPolicy(source: Response, target: Response): Response {

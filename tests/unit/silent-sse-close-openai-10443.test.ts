@@ -93,7 +93,9 @@ test("#10443 OpenAI format: content then bare close emits synthetic error, not a
   // ...and the close must be flagged, OpenAI style: error chunk + [DONE].
   assert.match(text, /"finish_reason":\s*"error"/);
   assert.match(text, /data: \[DONE\]/);
-  assert.match(text, /Upstream stream ended without a terminal marker/);
+  // Public boundary: controlled code; the internal reason stays in the server log.
+  assert.match(text, /"code":"server_error"/);
+  assert.doesNotMatch(text, /Upstream stream ended without a terminal marker/);
 });
 
 test("#10443 OpenAI format: finish_reason chunk counts as terminal, no synthetic error", async () => {
@@ -134,7 +136,8 @@ test("#10443 OpenAI format: content-free close keeps the #8649 empty-content ver
     FORMATS.OPENAI
   );
 
-  assert.match(text, /Provider returned empty content/);
+  assert.match(text, /"code":"empty_content"/);
+  assert.doesNotMatch(text, /Provider returned empty content/);
   assert.doesNotMatch(text, /Upstream stream ended without a terminal marker/);
 });
 
@@ -153,6 +156,7 @@ test("#10443 OpenAI format: literal finish_reason text inside model content does
   );
 
   // No real terminal marker was forwarded, so the close is still flagged.
-  assert.match(text, /Upstream stream ended without a terminal marker/);
+  assert.match(text, /"code":"server_error"/);
+  assert.doesNotMatch(text, /Upstream stream ended without a terminal marker/);
   assert.match(text, /"finish_reason":\s*"error"/);
 });

@@ -184,6 +184,8 @@ type StreamCompletePayload = {
 const DEFAULT_STREAM_BUFFER_BYTES = 16384;
 
 type StreamOptions = {
+  /** True once the executed upstream is trusted to end a turn empty (emptyTurnPolicy). */
+  permitsEmptyTurn?: (() => boolean) | null;
   mode?: string;
   targetFormat?: string;
   sourceFormat?: string;
@@ -496,9 +498,12 @@ type ClaudeEmptyResponseLifecycle = {
   stopReason: string | null;
   syntheticContentInjected: boolean;
   warningLogged: boolean;
+  /** Set when the executed upstream is trusted to end a turn empty (see emptyTurnPolicy). */
+  permitsEmptyTurn?: (() => boolean) | null;
 };
 
 const SYNTHETIC_CLAUDE_EMPTY_RESPONSE_TEXT = "";
+const CLEAN_EMPTY_TURN_STOP_REASONS = new Set(["end_turn", "stop_sequence"]);
 
 export function createClaudeEmptyResponseLifecycle(): ClaudeEmptyResponseLifecycle {
   return {
@@ -511,6 +516,26 @@ export function createClaudeEmptyResponseLifecycle(): ClaudeEmptyResponseLifecyc
     syntheticContentInjected: false,
     warningLogged: false,
   };
+}
+
+/**
+ * A trusted upstream that stopped normally with nothing to say: an empty end_turn is its
+ * answer (Claude Code ends the turn), not a failure to surface as an empty-response error.
+ */
+function isTrustedCleanEmptyStop(
+  lifecycle: ClaudeEmptyResponseLifecycle,
+  stopReason: unknown
+): boolean {
+  return (
+    typeof stopReason === "string" &&
+    CLEAN_EMPTY_TURN_STOP_REASONS.has(stopReason) &&
+    lifecycle.permitsEmptyTurn?.() === true
+  );
+}
+
+function claudeDeltaStopReason(payload: unknown): unknown {
+  const delta = (payload as JsonRecord | null)?.delta;
+  return delta && typeof delta === "object" ? (delta as JsonRecord).stop_reason : undefined;
 }
 
 function isClaudeRefusalDelta(payload: unknown): boolean {
@@ -589,9 +614,10 @@ function shouldInjectClaudeEmptyResponseBeforeCurrentEvent(
     // A bare `event: message_delta` line carries no stop_reason yet — defer the
     // verdict to its data line, which is where a refusal becomes visible.
     if (!("delta" in (payload as JsonRecord))) return false;
+    if (isTrustedCleanEmptyStop(lifecycle, claudeDeltaStopReason(payload))) return false;
     return !isClaudeRefusalDelta(payload);
   }
-  return type === "message_stop";
+  return type === "message_stop" && !isTrustedCleanEmptyStop(lifecycle, lifecycle.stopReason);
 }
 
 function shouldInjectClaudeMissingFinalizersOnFlush(
@@ -1026,6 +1052,7 @@ export function createSSEStream(options: StreamOptions = {}) {
   let idleTimer: ReturnType<typeof setInterval> | null = null;
   let streamTimedOut = false;
   const claudeEmptyResponseLifecycle = createClaudeEmptyResponseLifecycle();
+  claudeEmptyResponseLifecycle.permitsEmptyTurn = options.permitsEmptyTurn ?? null;
   // #12398: `timing.firstByteAt` doubles as "any upstream chunk ever arrived".
   const shouldAbortClaudeStream = () =>
     clientExpectsClaudeStream &&
@@ -3368,9 +3395,11 @@ export function createSSETransformStreamWithLogger(
   customToolNames: ReadonlySet<string> = new Set(),
   requestToolIdentityMap: Map<string, { namespace: string; name: string }> | null = null,
   clientTools: unknown = null,
-  streamBufferBytes: number = DEFAULT_STREAM_BUFFER_BYTES
+  streamBufferBytes: number = DEFAULT_STREAM_BUFFER_BYTES,
+  permitsEmptyTurn: (() => boolean) | null = null
 ) {
   return createSSEStream({
+    permitsEmptyTurn,
     mode: STREAM_MODE.TRANSLATE,
     targetFormat,
     sourceFormat,

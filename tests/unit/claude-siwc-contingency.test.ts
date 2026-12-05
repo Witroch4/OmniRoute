@@ -756,6 +756,50 @@ for (const stream of [false, true]) {
   });
 }
 
+for (const stream of [false, true]) {
+  test(`${stream ? "SSE" : "JSON"}: an empty completed SIWC turn reaches Claude Code as an empty end_turn`, async () => {
+    // 2026-12-03: the plan closed turns with an empty assistant message (4 output tokens).
+    // OmniRoute answered 502 and Claude Code resent the identical prompt again and again.
+    await setup();
+    const emptyChunks = [
+      { choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+      { choices: [], usage: { prompt_tokens: 286728, completion_tokens: 4, total_tokens: 286732 } },
+    ].map((chunk) => ({
+      id: "chatcmpl-empty",
+      object: "chat.completion.chunk",
+      model: "witdev_siwc/gpt-terra-latest",
+      ...chunk,
+    }));
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: String(url), body: JSON.parse(String(options?.body || "{}")) });
+      if (!String(url).includes("/internal/llm/")) throw new Error(`unexpected upstream ${url}`);
+      if (stream) {
+        return new Response(
+          emptyChunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") +
+            "data: [DONE]\n\n",
+          { headers: { "content-type": "text/event-stream" } }
+        );
+      }
+      return Response.json({
+        id: "chatcmpl-empty",
+        object: "chat.completion",
+        model: "witdev_siwc/gpt-terra-latest",
+        choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 286728, completion_tokens: 4, total_tokens: 286732 },
+      });
+    };
+    const response = await chat("cc/claude-sonnet-5", undefined, { stream });
+    const text = await response.text();
+    assert.equal(response.status, 200, text);
+    assert.match(text, /"stop_reason":"end_turn"/);
+    assert.doesNotMatch(text, /"type":"error"|empty response|empty content/i);
+    assert.doesNotMatch(text, /"type":"text"/);
+    assert.doesNotMatch(text, /gpt-terra|witdev_siwc|siwc/i);
+    assert.equal(calls.length, 1, "the empty turn is the answer, not a reason to resend it");
+  });
+}
+
 test("strict settings schema accepts off defaults and configured target, rejecting credentials and incomplete enabled config", () => {
   assert.equal(
     updateSettingsSchema.safeParse({

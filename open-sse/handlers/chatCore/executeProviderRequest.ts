@@ -3,7 +3,11 @@
  * implementation; the only change is that closed-over request state arrives
  * through deps.
  */
-import { markEmptyTurnExecution, inheritEmptyTurnPolicy } from "../../utils/emptyTurnPolicy.ts";
+import {
+  markEmptyTurnExecution,
+  inheritEmptyTurnPolicy,
+  trustedEmptyTurnProtocolFor,
+} from "../../utils/emptyTurnPolicy.ts";
 
 import type { BaseExecutor } from "../../executors/base.ts";
 import type { AgentGoalPolicy } from "../../utils/agentGoalPolicy.ts";
@@ -365,7 +369,9 @@ export async function executeProviderRequest(
               }
             );
             const res = normalizeExecutorResult(rawExecutorResult);
-            res.response = markEmptyTurnExecution(res.response, res.url, execCreds);
+            res.response = markEmptyTurnExecution(res.response, res.url, execCreds, {
+              trustedProtocol: trustedEmptyTurnProtocolFor(settings, execCreds),
+            });
             trace("post_executor", { status: res?.response?.status });
 
             // When a payload override rewrote body.model (custom-model alias →
