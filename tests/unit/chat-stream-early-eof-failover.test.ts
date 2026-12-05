@@ -219,10 +219,11 @@ test("flag off (default): early EOF stays terminal after the same-connection ret
   assert.equal(dispatches.length, 2, `expected 2 dispatches, got ${dispatches.length}`);
   const firstAuth = dispatches[0];
   assert.equal(dispatches[1], firstAuth, "the bounded retry stays on the same connection");
-  const first = firstAuth === authOf(connA) ? connA : connB;
+  assert.ok([authOf(connA), authOf(connB)].includes(firstAuth), "dispatched to a seeded account");
   assert.equal(response.status, 502, `expected 502, got ${response.status}: ${bodyText}`);
   assert.equal(errorCodeOf(bodyText), "STREAM_EARLY_EOF");
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), first.id);
+  // The public boundary keeps the routed account internal; dispatches prove which one served.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
   await assertNotMarked(connA, "first");
   await assertNotMarked(connB, "sibling");
 });
@@ -245,11 +246,8 @@ test("flag on: fails over to the sibling after the bounded retry, without markin
   assert.equal(dispatches[1], authOf(first), "the bounded retry stays on the same connection");
   assert.equal(dispatches[2], authOf(sibling), "the spent retry must hop to the sibling");
   assert.equal(response.status, 200, `expected 200, got ${response.status}: ${bodyText}`);
-  assert.equal(
-    response.headers.get("X-OmniRoute-Selected-Connection-Id"),
-    sibling.id,
-    "the response must carry the sibling as the selected connection"
-  );
+  // The public boundary keeps the routed account internal; dispatches prove which one served.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
   assert.match(bodyText, /OK/, "the client must receive the sibling's content");
   assert.ok(!bodyText.includes("STREAM_EARLY_EOF"), "the client must not see the early-EOF 502");
   await assertNotMarked(first, "first");
@@ -282,7 +280,8 @@ test("flag on: bounds the failover to exactly one sibling hop per request", asyn
   assert.ok(sibling, "the hop must reach a seeded sibling");
   assert.equal(response.status, 502, `expected 502, got ${response.status}: ${bodyText}`);
   assert.equal(errorCodeOf(bodyText), "STREAM_EARLY_EOF", "the terminal body keeps its code");
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), sibling.id);
+  // The public boundary keeps the routed account internal; dispatches prove which one served.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
   for (const conn of conns) await assertNotMarked(conn, conn.id);
 });
 
@@ -302,7 +301,8 @@ test("flag on: a singleton pool surfaces the original STREAM_EARLY_EOF 502", asy
     "STREAM_EARLY_EOF",
     `the original early-EOF body must survive an empty sibling pool: ${bodyText}`
   );
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), conn.id);
+  // The public boundary keeps the routed account internal; dispatches prove which one served.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
   await assertNotMarked(conn, "singleton");
 });
 
@@ -324,7 +324,8 @@ test("flag on: a sibling that fails for another reason surfaces the original ear
   assert.equal(dispatches[2], authOf(sibling));
   assert.equal(response.status, 502, `expected 502, got ${response.status}: ${bodyText}`);
   assert.equal(errorCodeOf(bodyText), "STREAM_EARLY_EOF", `unexpected body: ${bodyText}`);
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), first.id);
+  // The public boundary keeps the routed account internal; dispatches prove which one served.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
   await assertNotMarked(first, "first");
 });
 

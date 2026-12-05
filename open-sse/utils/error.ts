@@ -96,6 +96,8 @@ export function buildErrorBody(
 
 const MODEL_UNAVAILABLE_MESSAGE =
   "The requested model is temporarily unavailable. Try again later.";
+/** Public text of an empty upstream turn; combo quality checks recognise it on the wire. */
+export const EMPTY_RESPONSE_PUBLIC_MESSAGE = "The service returned an empty response.";
 const CONTROLLED_ERROR_MESSAGES = new Map([
   ["admission_aborted", "Request aborted"],
   ["admission_oversized", "Request too large for current capacity"],
@@ -109,21 +111,63 @@ const CONTROLLED_ERROR_MESSAGES = new Map([
   ["context_length_exceeded", "The request exceeds the model's context limit."],
   ["insufficient_quota", "The usage limit has been reached."],
   ["model_not_supported", "The requested model is not supported."],
-  ["empty_content", "The service returned an empty response."],
-  ["empty_response", "The service returned an empty response."],
+  ["empty_content", EMPTY_RESPONSE_PUBLIC_MESSAGE],
+  ["empty_response", EMPTY_RESPONSE_PUBLIC_MESSAGE],
   ["client_disconnected", "Request aborted"],
   ["quota_share_blocked", "The API key's usage limit has been reached."],
 ]);
 
-/** Public inference errors may carry a known code and retry timing, never upstream prose. */
+/**
+ * Upstream wording that clients parse to recover on their own. Each pattern admits only
+ * numbers, so no model, provider or route name can ride along. Claude Code matches these
+ * Anthropic messages to lower `max_tokens` or compact the conversation; a generic message
+ * leaves the session stuck on the same oversized request.
+ */
+const CLIENT_RECOVERY_MESSAGES = [
+  /^prompt is too long: \d{1,9} tokens > \d{1,9} maximum$/,
+  /^input length and `max_tokens` exceed context limit: \d{1,9} \+ \d{1,9} > \d{1,9}(?:, decrease input length or `max_tokens` and try again)?$/,
+];
+
+function projectClientRecoveryMessage(message: unknown): string | null {
+  if (typeof message !== "string") return null;
+  // Internal envelopes prefix the upstream status ("[400]: ...").
+  const text = message.replace(/^\[\d{3}\]:\s*/, "").trim();
+  return CLIENT_RECOVERY_MESSAGES.some((pattern) => pattern.test(text)) ? text : null;
+}
+
+/** True for the failure codes that carry their own controlled public message. */
+export function isControlledErrorCode(code: unknown): boolean {
+  return typeof code === "string" && CONTROLLED_ERROR_MESSAGES.has(code.trim().toLowerCase());
+}
+
+function findControlledCode(classification?: ErrorBodyClassification): string | undefined {
+  // Providers such as OpenAI put the meaningful identifier in `type` (insufficient_quota)
+  // and leave `code` empty or numeric; either field may name a controlled failure.
+  for (const value of [classification?.code, classification?.type]) {
+    const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
+    if (CONTROLLED_ERROR_MESSAGES.has(normalized)) return normalized;
+  }
+  return undefined;
+}
+
+/**
+ * Public inference errors may carry a known code and retry timing, never upstream prose.
+ * `upstreamMessage` is consulted only for the numeric-only client recovery messages above.
+ */
 export function buildControlledErrorBody(
   statusCode: number,
-  classification?: ErrorBodyClassification
+  classification?: ErrorBodyClassification,
+  upstreamMessage?: unknown
 ): ErrorResponseBody {
-  const code = projectPublicErrorIdentifier(classification?.code, getErrorInfo(statusCode).code);
+  const code = projectPublicErrorIdentifier(
+    findControlledCode(classification) ?? classification?.code,
+    getErrorInfo(statusCode).code
+  );
   return buildErrorBody(
     statusCode,
-    CONTROLLED_ERROR_MESSAGES.get(code.toLowerCase()) ?? getDefaultErrorMessage(statusCode),
+    projectClientRecoveryMessage(upstreamMessage) ??
+      CONTROLLED_ERROR_MESSAGES.get(code.toLowerCase()) ??
+      getDefaultErrorMessage(statusCode),
     undefined,
     { ...classification, code }
   );

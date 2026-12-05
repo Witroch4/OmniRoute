@@ -55,10 +55,9 @@ test("OpenRouter mid-stream 502 provider_unavailable is surfaced as upstreamErro
     "status must be 'failed', not a false 'completed'"
   );
   assert.ok(completedEvent.data.response.error, "error must not be null");
-  assert.match(
-    completedEvent.data.response.error.message,
-    /Worker local total request limit reached/
-  );
+  // The failure reaches the client with a controlled message, not the upstream prose.
+  assert.ok(completedEvent.data.response.error.message);
+  assert.doesNotMatch(completedEvent.data.response.error.message, /Nvidia|Worker local/);
   assert.equal(completedEvent.data.response.output.length, 0);
 });
 

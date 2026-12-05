@@ -126,7 +126,9 @@ test("a re-send of the refused request is answered locally and does not cool the
 
   assert.equal(resend.status, 429);
   assert.equal(counter.upstream, 1, "the identical re-send must not reach Google");
-  assert.match(text, /not resending it to Antigravity/);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.match(text, /"retry_after":\d+/);
+  assert.doesNotMatch(text, /Antigravity/);
   assert.equal(
     isModelLocked("agy", connectionId, MODEL),
     false,

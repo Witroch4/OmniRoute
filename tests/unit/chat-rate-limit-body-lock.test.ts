@@ -58,7 +58,8 @@ test("handleChat applies body-derived retry-after to the runtime limiter", async
   const body = (await response.json()) as any;
 
   assert.equal(response.status, 429);
-  assert.match(body.error.message, /retry after 20s/i);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.equal(body.error.message, "Rate limit exceeded");
 
   const limiterState = await rateLimitManager.__getLimiterStateForTests(
     "openai",
@@ -99,5 +100,5 @@ test("handleChat tolerates non-JSON rate-limit bodies without breaking fallback 
   const body = (await response.json()) as any;
 
   assert.equal(response.status, 429);
-  assert.match(body.error.message, /rate limit exceeded but body is not json/i);
+  assert.equal(body.error.message, "Rate limit exceeded");
 });

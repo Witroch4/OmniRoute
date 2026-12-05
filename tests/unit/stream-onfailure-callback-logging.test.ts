@@ -72,7 +72,8 @@ test("#8142 onFailure throwing does not crash the stream and is logged", async (
           throw new Error("boom from consumer onFailure handler");
         },
       }),
-      /boom upstream/i,
+      // The rejection carries the controlled public message, not the upstream wording.
+      /Bad gateway - upstream provider error/,
       "stream must still reject normally — the callback throw must not corrupt control flow"
     );
   } finally {
@@ -107,7 +108,7 @@ test("#8142 regression: onFailure returning normally logs nothing and behaves id
           return true;
         },
       }),
-      /boom upstream normal/i
+      /Bad gateway - upstream provider error/
     );
   } finally {
     console.debug = originalDebug;

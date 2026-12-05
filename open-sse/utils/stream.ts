@@ -3103,7 +3103,7 @@ export function createSSEStream(options: StreamOptions = {}) {
               // terminal signal for the client.
             }
 
-            const errorBody = buildControlledErrorBody(err.status, err);
+            const errorBody = buildControlledErrorBody(err.status, err, err.message);
             const publicErrorMessage = errorBody.error.message;
             err.streamSnapshot ??= buildStreamFailureSnapshot(providerPayloadCollector);
             abortStreamFailure(controller, err, publicErrorMessage, { notifyComplete: true });
@@ -3150,7 +3150,8 @@ export function createSSEStream(options: StreamOptions = {}) {
           // Record that failure before usage estimation or successful completion.
           if (state?.upstreamError) {
             const err = state.upstreamError;
-            const publicErrorMessage = buildControlledErrorBody(err.status, err).error.message;
+            const publicErrorMessage = buildControlledErrorBody(err.status, err, err.message).error
+              .message;
             err.streamSnapshot ??= buildStreamFailureSnapshot(providerPayloadCollector);
             abortStreamFailure(controller, err, publicErrorMessage, {
               notifyComplete: true,

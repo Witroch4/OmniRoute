@@ -13,6 +13,7 @@ import {
   isOpenAIChoicesPayload,
 } from "../../utils/streamHelpers.ts";
 import { sanitizeErrorMessage } from "../../utils/errorSanitization.ts";
+import { EMPTY_RESPONSE_PUBLIC_MESSAGE } from "../../utils/error.ts";
 import { normalizeStreamFailurePayload } from "../../utils/streamErrorFormat.ts";
 import { isContentPolicyRefusal } from "../../utils/contentPolicyError.ts";
 import { evaluateResponseValidation, type ResponseValidationConfig } from "./responseValidation.ts";
@@ -309,7 +310,9 @@ function classifyStreamingUpstreamFailure(parsed: unknown): StreamingUpstreamFai
   // The disconnect guard's synthetic empty-turn error uses the generic wire code.
   // Flag it separately so opt-in recovery can prefer a sibling without a lockout.
   const emptyContent =
-    normalized.message === "Provider returned empty content" || code === "empty_content";
+    normalized.message === "Provider returned empty content" ||
+    normalized.message === EMPTY_RESPONSE_PUBLIC_MESSAGE ||
+    code === "empty_content";
   const requestScoped =
     isContentPolicyRefusal(normalized) ||
     type === "invalid_request_error" ||

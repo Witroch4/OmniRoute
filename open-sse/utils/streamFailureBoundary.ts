@@ -80,7 +80,14 @@ export function createStreamFailureAborter(context: AborterContext) {
     // flush close normally: controller.error() would discard those queued
     // deltas and the failure event before a slow reader can consume them.
     if (!options.preserveQueuedChunks) {
-      controller.error(context.markPendingRequestCleared(new Error(safeMessage)));
+      // Keep the failure's identifiers on the thrown error: the disconnect-aware wrapper
+      // builds the client's terminal frame from them (e.g. `insufficient_quota`, which
+      // clients treat as final instead of retrying).
+      const streamError = Object.assign(new Error(safeMessage), {
+        ...(failure.code ? { code: failure.code } : {}),
+        ...(failure.type ? { type: failure.type } : {}),
+      });
+      controller.error(context.markPendingRequestCleared(streamError));
     }
   };
 }

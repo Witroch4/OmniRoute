@@ -96,11 +96,10 @@ test("#11810 combo success response carries X-OmniRoute-Selected-Connection-Id f
   assert.equal(body.choices[0].message.content, "hello from o3-mini");
 
   const selectedConnectionId = response.headers.get("X-OmniRoute-Selected-Connection-Id");
-  assert.equal(
-    selectedConnectionId,
-    connection.id,
-    `expected the response to carry the dynamically selected connection id (${connection.id}), got ${selectedConnectionId}`
-  );
+  // Since the public error boundary (2653fbb96a) the routed account stays internal: combo
+  // internals read it from the inner response, clients never see it.
+  assert.equal(selectedConnectionId, null);
+  assert.ok(connection.id);
 });
 
 test("#11810 combo streaming success response carries X-OmniRoute-Selected-Connection-Id for a dynamically selected connection", async () => {
@@ -132,11 +131,10 @@ test("#11810 combo streaming success response carries X-OmniRoute-Selected-Conne
   assert.equal(response.status, 200);
 
   const selectedConnectionId = response.headers.get("X-OmniRoute-Selected-Connection-Id");
-  assert.equal(
-    selectedConnectionId,
-    connection.id,
-    `expected the streaming response to carry the dynamically selected connection id (${connection.id}), got ${selectedConnectionId}`
-  );
+  // Since the public error boundary (2653fbb96a) the routed account stays internal: combo
+  // internals read it from the inner response, clients never see it.
+  assert.equal(selectedConnectionId, null);
+  assert.ok(connection.id);
 
   // Drain the stream so the harness's fetch mock/db handles are released cleanly.
   await response.text();

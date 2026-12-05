@@ -354,5 +354,6 @@ test("combo live test does not use cooldown-aware request retry on upstream fail
     fetchCalls >= 1 && fetchCalls <= 3,
     `live combo test should not storm retries, got ${fetchCalls} fetches`
   );
-  assert.match(liveBody.error.message, /upstream unavailable/i);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.equal(liveBody.error.message, "Service temporarily unavailable");
 });

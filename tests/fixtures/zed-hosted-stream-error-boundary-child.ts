@@ -289,7 +289,8 @@ test("zed-hosted partial failure reaches stream finalization and persistence as 
   assert.ok(errorPayload, "the stream handler must emit its format-safe terminal error");
   assert.equal(errorPayload.error.type, "server_error");
   assert.equal(errorPayload.error.code, "server_error");
-  assert.equal(errorPayload.error.message, "Zed upstream stream failed");
+  // Public wire: controlled message; the upstream wording stays in logs and persistence.
+  assert.equal(errorPayload.error.message, "Bad gateway - upstream provider error");
   assert.match(text, /"finish_reason":"error"/);
   assert.doesNotMatch(text, /\[Zed error\]|"finish_reason":"stop"|response\.failed/);
   assert.doesNotMatch(text, /"ignored":"after failure"/);

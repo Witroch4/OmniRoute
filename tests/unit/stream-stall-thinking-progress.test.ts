@@ -181,7 +181,8 @@ test("a thinking block that goes quiet still trips the content-stall watchdog", 
 
   assert.equal(errors.length, 1);
   assert.match(errors[0], /content stall/i);
-  assert.match(text, /content stall/i);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.match(text, /Bad gateway - upstream provider error/);
 });
 
 test("reasoning frames are progress, not model output, for the empty-turn check", () => {

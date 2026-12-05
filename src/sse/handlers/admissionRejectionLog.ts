@@ -14,6 +14,7 @@ import { saveCallLog } from "@/lib/usageDb";
 import { cloneLogPayload } from "@/lib/logPayloads";
 import { redactVideoTranscriptFieldsForLog } from "@/lib/guardrails/videoBridgeSnapshotRedaction";
 import * as log from "../utils/logger";
+import { markPublicRejection } from "./chat/publicRejection";
 
 export interface AdmissionRejectionLogEntry {
   path: string;
@@ -65,7 +66,8 @@ export function logHandlerRejection(
   entry: AdmissionRejectionLogEntry
 ): Response {
   void logAdmissionRejection(rejection, entry);
-  return rejection;
+  // Decided before routing, so the text names only the caller's own request.
+  return markPublicRejection(rejection);
 }
 
 type ChatPayloadRequest = { url: string };

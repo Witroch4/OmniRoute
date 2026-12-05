@@ -227,7 +227,7 @@ test("persisted aliases cannot rewrite the retired ChatGPT Web alias before rout
       error?: { code?: string; message?: string };
     };
     assert.equal(retiredTargetBody.error?.code, "PROVIDER_RETIRED");
-    assert.equal(retiredTargetBody.error?.message, "Provider is retired and unavailable.");
+    assert.ok(retiredTargetBody.error?.message, "a controlled public message");
     assert.equal(fetchCalls.length, 0);
   }
 

@@ -195,7 +195,9 @@ test("#7699 createDisconnectAwareStream still errors when upstream ends with NO 
 
   assert.match(text, /event: error\r?\n/);
   assert.match(text, /event: message_stop\r?\n/);
-  assert.match(text, /Bad gateway - upstream provider error/);
+  // An empty turn keeps its own controlled message (and `empty_content` on chat/Responses
+  // wires) so combo quality checks can tell it from a generic upstream failure.
+  assert.match(text, /The service returned an empty response\./);
   // Empty-content failure must NOT be masked as a max_tokens truncation.
   assert.doesNotMatch(text, /"stop_reason":\s*"max_tokens"/);
 });

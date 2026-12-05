@@ -45,7 +45,7 @@ for (const [channel, delta] of Object.entries({
     assert.equal(failed.data.response.status, "failed");
     assert.equal(state.upstreamError.code, "stream_early_eof");
     assert.equal(failed.data.response.error.code, "502");
-    assert.match(failed.data.response.error.message, /terminal marker/);
+    assert.equal(failed.data.response.error.message, "Bad gateway - upstream provider error");
     assert.ok(failed.data.response.output.length > 0);
     assert.deepEqual(translate(null, state), [], "flush must be idempotent");
   });
@@ -120,7 +120,8 @@ test("#15309: translated EOF invokes failure callbacks and records failed comple
   );
   const wire = await response.text();
   assert.match(wire, /response\.failed/);
-  assert.match(wire, /terminal marker/);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.match(wire, /Bad gateway - upstream provider error/);
   assert.doesNotMatch(wire, /response\.completed/);
   assert.equal(failures.length, 1);
   assert.equal(failures[0].status, 502);
@@ -160,6 +161,7 @@ test("#15309: Responses client receives partial reasoning and an in-band failure
   const wire = await new Response(stream).text();
   assert.match(wire, /Partial reasoning/);
   assert.match(wire, /response\.failed/);
-  assert.match(wire, /terminal marker/);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.match(wire, /Bad gateway - upstream provider error/);
   assert.doesNotMatch(wire, /response\.completed/);
 });

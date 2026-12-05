@@ -160,10 +160,11 @@ test("combo: paused target answers a retryable 429 and selection passes to the n
   assert.equal(pausedRes.status, 429);
   assert.ok(pausedRes.headers.get("Retry-After"), "paused combo target carries Retry-After");
   const pausedBody = (await pausedRes.json()) as { error?: { message?: string } };
-  assert.ok(
-    typeof pausedBody.error?.message === "string" &&
-      pausedBody.error.message.includes("refusal pause"),
-    "paused combo target names the refusal pause"
+  assert.equal(typeof pausedBody.error?.message, "string", "paused target answers a message");
+  assert.doesNotMatch(
+    pausedBody.error?.message ?? "",
+    new RegExp(PROVIDER),
+    "the pause answer does not name the routed provider"
   );
   const retryAfterMs = Date.parse(pausedTarget?.retryAfter ?? "") - Date.now();
   assert.ok(

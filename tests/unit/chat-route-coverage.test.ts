@@ -425,7 +425,8 @@ test("handleChat keeps the combo error when the global fallback throws", async (
 
   assert.equal(response.status, 503);
   assert.equal(attempts, 2);
-  assert.match(json.error.message, /primary combo failed/i);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.equal(json.error.message, "Service temporarily unavailable");
 });
 
 test("handleChat returns 401 when no provider credentials exist (single-model)", async () => {
@@ -447,7 +448,7 @@ test("handleChat returns 401 when no provider credentials exist (single-model)",
   const json = (await response.json()) as any;
 
   assert.equal(response.status, 401);
-  assert.match(json.error.message, /No active credentials for provider: openai/);
+  assert.doesNotMatch(json.error.message, /openai|credentials for provider/i);
 });
 
 test("handleChat returns 503 for cooled-down connections and 503 for open circuit breakers", async () => {
@@ -468,7 +469,7 @@ test("handleChat returns 503 for cooled-down connections and 503 for open circui
   const cooldownJson = (await cooldownResponse.json()) as any;
   assert.equal(cooldownResponse.status, 503);
   assert.ok(Number(cooldownResponse.headers.get("Retry-After")) >= 1);
-  assert.match(cooldownJson.error.message, /\[openai\/gpt-4\.1\]/i);
+  assert.doesNotMatch(cooldownJson.error.message, /openai|gpt-4\.1/i);
 
   const breaker = getCircuitBreaker("openai");
   breaker.state = STATE.OPEN;
@@ -487,9 +488,10 @@ test("handleChat returns 503 for cooled-down connections and 503 for open circui
   const breakerJson = (await breakerBlocked.json()) as any;
 
   assert.equal(breakerBlocked.status, 503);
-  assert.equal(breakerBlocked.headers.get("X-OmniRoute-Provider-Breaker"), "open");
+  // The public boundary keeps the code and drops provider state headers and prose.
+  assert.equal(breakerBlocked.headers.get("X-OmniRoute-Provider-Breaker"), null);
   assert.equal(breakerJson.error.code, "provider_circuit_open");
-  assert.match(breakerJson.error.message, /circuit breaker is open/i);
+  assert.doesNotMatch(breakerJson.error.message, /openai/i);
 });
 
 test("handleChat maps upstream timeouts to HTTP 504", async () => {
@@ -513,7 +515,7 @@ test("handleChat maps upstream timeouts to HTTP 504", async () => {
   const json = (await response.json()) as any;
 
   assert.equal(response.status, 504);
-  assert.match(json.error.message, /\[504\]: upstream timed out/);
+  assert.equal(json.error.message, "Gateway timeout");
 });
 
 test("handleChat uses the emergency fallback model on budget exhaustion", async () => {
@@ -601,7 +603,8 @@ test("handleChat returns the primary budget error when emergency fallback also f
   // fallback inside chatCore, which re-sent the OpenAI credentials to the nvidia
   // endpoint — removed as a cross-provider credential leak.)
   assert.deepEqual(seenModels, ["gpt-4.1", "openai/gpt-oss-120b"]);
-  assert.match(json.error.message, /quota exceeded/i);
+  assert.ok(json.error.message);
+  assert.doesNotMatch(json.error.message, /gpt-oss|openai/i);
 });
 
 test("handleChat rejects models that are not allowed by the caller API key policy", async () => {

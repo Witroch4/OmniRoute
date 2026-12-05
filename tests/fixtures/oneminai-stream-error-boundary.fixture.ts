@@ -448,7 +448,8 @@ test("chatCore preserves partial 1min.ai content then finalizes and persists a s
   assert.ok(errorIndex < doneIndex, "the pipeline error must precede [DONE]");
   assert.equal(clientText.match(/"role":"assistant"/g)?.length, 1);
   assert.match(clientText, /"finish_reason":"error"/);
-  assert.match(clientText, /1min\.ai upstream stream failed/);
+  assert.match(clientText, /Bad gateway - upstream provider error/);
+  assert.doesNotMatch(clientText, /1min\.ai upstream stream failed/);
   assert.doesNotMatch(clientText, /"finish_reason":"stop"/);
   assert.doesNotMatch(clientText, /response\.failed/);
   assert.doesNotMatch(clientText, /post-content-secret/);
@@ -614,6 +615,8 @@ test("1min.ai replaces oversized stream-error payloads with a fixed public fallb
   ]);
   const clientText = await response.text();
 
+  // Executor layer: its fixed fallback replaces the oversized payload; the public chat
+  // boundary projects it again before any client sees it.
   assert.match(clientText, /1min\.ai upstream stream failed/);
   assert.ok(clientText.length < 1_024, "the oversized upstream payload must not be reflected");
   assert.doesNotMatch(clientText, /private-prefix/);

@@ -47,12 +47,17 @@ export function projectCompletedStreamError(
 ): JsonRecord | null {
   if (!failure) return null;
   const status = Number.isInteger(failure.status) ? failure.status : 502;
-  return buildControlledErrorBody(status, {
-    type: failure.type ?? "server_error",
-    // PROVIDER_SAFETY_STOPS_TERMINAL (#17049) keeps the upstream code; off, the status is the code.
-    code:
-      (isProviderSafetyStopsEnabled() ? failure.code : undefined) ?? String(failure.status ?? 502),
-  }).error;
+  return buildControlledErrorBody(
+    status,
+    {
+      type: failure.type ?? "server_error",
+      // PROVIDER_SAFETY_STOPS_TERMINAL (#17049) keeps the upstream code; off, the status is the code.
+      code:
+        (isProviderSafetyStopsEnabled() ? failure.code : undefined) ??
+        String(failure.status ?? 502),
+    },
+    failure.message
+  ).error;
 }
 
 function asRecord(value: unknown): JsonRecord {
@@ -291,10 +296,14 @@ export function projectStreamFailureEvent(payload: unknown): ProjectedStreamFail
   const internalFailure = normalizeStreamFailurePayload(record);
   if (!internalFailure) return null;
 
-  const publicError = buildControlledErrorBody(internalFailure.status, {
-    type: internalFailure.type ?? "server_error",
-    code: internalFailure.code ?? "stream_error",
-  }).error;
+  const publicError = buildControlledErrorBody(
+    internalFailure.status,
+    {
+      type: internalFailure.type ?? "server_error",
+      code: internalFailure.code ?? "stream_error",
+    },
+    internalFailure.message
+  ).error;
   let publicPayload: JsonRecord;
   if (isResponsesFailure) {
     // Preserve protocol metadata and partial `output[].content[]` without passing output
@@ -329,10 +338,14 @@ export function formatTranslatedStreamError(payload: unknown, sourceFormat?: str
     code: "stream_error",
     type: "server_error",
   };
-  const errorBody = buildControlledErrorBody(failure.status, {
-    type: failure.type ?? "server_error",
-    code: failure.code ?? "stream_error",
-  });
+  const errorBody = buildControlledErrorBody(
+    failure.status,
+    {
+      type: failure.type ?? "server_error",
+      code: failure.code ?? "stream_error",
+    },
+    failure.message
+  );
 
   if (sourceFormat === FORMATS.OPENAI_RESPONSES) {
     const failed = {

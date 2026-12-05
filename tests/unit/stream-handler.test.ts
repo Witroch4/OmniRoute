@@ -54,7 +54,9 @@ test("createDisconnectAwareStream converts upstream errors into SSE error chunks
   const text = await readStreamText(stream);
 
   assert.match(text, /"finish_reason":"error"/);
-  assert.match(text, /"message":"provider exploded"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Rate limit exceeded"/);
+  assert.doesNotMatch(text, /provider exploded/);
   assert.match(text, /"code":"rate_limit_exceeded"/);
   assert.match(text, /\[DONE\]/);
 });
@@ -225,7 +227,9 @@ test("createDisconnectAwareStream: Gemini 503 high-demand error becomes SSE erro
   const text = await readStreamText(stream);
 
   assert.match(text, /"finish_reason":"error"/);
-  assert.match(text, /"message":"\[503\]: This model is currently experiencing high demand/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Service temporarily unavailable"/);
+  assert.doesNotMatch(text, /high demand/);
   assert.match(text, /"type":"server_error"/);
   assert.match(text, /"code":"server_error"/);
   assert.match(text, /\[DONE\]/);
@@ -256,7 +260,9 @@ test("createDisconnectAwareStream emits Responses API failure events for Respons
 
   assert.match(text, /event: response\.failed/);
   assert.match(text, /"type":"response\.failed"/);
-  assert.match(text, /"message":"responses stream"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Service temporarily unavailable"/);
+  assert.doesNotMatch(text, /responses stream/);
   assert.doesNotMatch(text, /died/);
   assert.match(text, /"type":"server_error"/);
   assert.match(text, /"code":"server_error"/);
@@ -291,7 +297,9 @@ test("createDisconnectAwareStream strips multiline diagnostic tails from Respons
   const text = await readStreamText(stream);
 
   assert.match(text, /^event: response\.failed\ndata: \{"type":"response\.failed"/);
-  assert.match(text, /"message":"line one"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Bad request"/);
+  assert.doesNotMatch(text, /line one/);
   assert.doesNotMatch(text, /line two/);
   assert.doesNotMatch(text, /line three/);
 });
@@ -354,7 +362,9 @@ test("createDisconnectAwareStream emits Claude SSE errors for Claude clients", a
   assert.match(text, /event: error/);
   assert.match(text, /"type":"error"/);
   assert.match(text, /"type":"api_error"/);
-  assert.match(text, /"message":"claude stream died"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
+  assert.doesNotMatch(text, /claude stream died/);
   assert.doesNotMatch(text, /"code"/);
   assert.doesNotMatch(text, /chat\.completion\.chunk/);
   assert.doesNotMatch(text, /"finish_reason":"error"/);
@@ -387,7 +397,9 @@ test("createDisconnectAwareStream strips multiline diagnostic tails from Claude 
   const text = await readStreamText(stream);
 
   assert.match(text, /^event: error\ndata: \{"type":"error"/);
-  assert.match(text, /"message":"claude line one"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
+  assert.doesNotMatch(text, /claude line one/);
   assert.doesNotMatch(text, /claude line two/);
 });
 
@@ -597,7 +609,9 @@ test("pipeWithDisconnect clears pending requests when the upstream stream errors
   const text = await readStreamText(stream);
   const pending = getPendingRequests();
 
-  assert.match(text, /"message":"socket closed"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
+  assert.doesNotMatch(text, /socket closed/);
   assert.equal(pending.byModel[modelKey], 0);
   assert.equal(pending.details[connectionId], undefined);
 });
@@ -634,7 +648,8 @@ test("pipeWithDisconnect lets controller onError own pending cleanup", async () 
   const text = await readStreamText(stream);
   const pending = getPendingRequests();
 
-  assert.match(text, /"message":"terminated"/);
+  // Public wire: controlled message per status; the upstream wording stays internal.
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
   assert.equal(errorEvent?.statusCode, 502);
   assert.equal(pending.byModel[modelKey], 1);
   assert.equal(pending.byAccount[connectionId][modelKey], 1);
@@ -800,7 +815,8 @@ test("pipeWithDisconnect caps a continuously active non-terminal stream", async 
   assert.equal(onErrorMessage, "stream active timeout");
   assert.equal(streamController.signal.aborted, true);
   assert.equal(upstreamCancelled, true);
-  assert.match(text, /stream active timeout/);
+  // The watchdog reason reaches onError; the wire carries the controlled 502 message.
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
   assert.match(text, /"finish_reason":"error"/);
   assert.match(text, /\[DONE\]/);
 });
@@ -863,7 +879,7 @@ test("pipeWithDisconnect flags a truly stalled upstream (no bytes for the full s
 
   assert.ok(onErrorEvent !== null, "stall watchdog must fire when upstream stops sending bytes");
   assert.match(onErrorEvent.message, /stall/i);
-  assert.match(text, /stall/i);
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
   assert.match(text, /"finish_reason":"error"/);
 });
 
@@ -945,7 +961,7 @@ test("pipeWithDisconnect flags a stream that only ever produces lifecycle/heartb
     "content stall watchdog must fire when the stream never produces real output"
   );
   assert.match(onErrorEvent.message, /content stall/i);
-  assert.match(text, /content stall/i);
+  assert.match(text, /"message":"Bad gateway - upstream provider error"/);
   assert.match(text, /"finish_reason":"error"/);
 });
 

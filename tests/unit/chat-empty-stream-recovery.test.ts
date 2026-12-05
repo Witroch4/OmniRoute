@@ -369,7 +369,8 @@ test("empty Claude lifecycle recovers on an eligible sibling before exposing a 5
   );
   assert.doesNotMatch(body, /Provider returned empty content/);
   assert.deepEqual(dispatches, [first.token, sibling.token], "recovery must spend only one retry");
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), sibling.id);
+  // The public boundary keeps the routed account internal; dispatches prove the sibling.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
 });
 
 test("empty Codex Responses lifecycle recovers on an eligible sibling", async () => {
@@ -387,7 +388,8 @@ test("empty Codex Responses lifecycle recovers on an eligible sibling", async ()
   assert.match(body, /CODEX_RECOVERED/);
   assert.doesNotMatch(body, /Provider returned empty content/);
   assert.deepEqual(dispatches, [first.token, sibling.token]);
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), sibling.id);
+  // The public boundary keeps the routed account internal; dispatches prove the sibling.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
 });
 
 test("a delayed truncated Codex reasoning response recovers instead of committing empty output", async () => {
@@ -578,7 +580,8 @@ test("one-model round-robin recovers an early empty_content 502 on an allowed si
 
   assert.match(body, /ROUND_ROBIN_EARLY_RECOVERED/);
   assert.deepEqual(dispatches, [first.token, sibling.token]);
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), sibling.id);
+  // The public boundary keeps the routed account internal; dispatches prove the sibling.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
 });
 
 test("one-model round-robin recovers late empty content on an allowed sibling within its budget", async () => {
@@ -611,7 +614,8 @@ test("one-model round-robin recovers late empty content on an allowed sibling wi
   assert.match(body, /ROUND_ROBIN_RECOVERED/);
   assert.doesNotMatch(body, /Provider returned empty content/);
   assert.deepEqual(dispatches, [first.token, sibling.token]);
-  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), sibling.id);
+  // The public boundary keeps the routed account internal; dispatches prove the sibling.
+  assert.equal(response.headers.get("X-OmniRoute-Selected-Connection-Id"), null);
 });
 
 // ── #16438 flag off: EMPTY_STREAM_SIBLING_RECOVERY_ENABLED=false keeps the release path ──

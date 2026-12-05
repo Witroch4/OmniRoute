@@ -1,5 +1,6 @@
 import {
   buildControlledErrorBody,
+  buildErrorBody,
   buildModelCooldownBody,
   parseRetryAfterHeader,
   sanitizeErrorMessage,
@@ -13,9 +14,11 @@ import {
 } from "@omniroute/open-sse/services/responseModelEcho.ts";
 import { projectStreamFailureEvent } from "@omniroute/open-sse/utils/streamErrorFormat.ts";
 import { inheritResponsePolicies } from "./responsePolicies.ts";
+import { readPublicRejectionMessage } from "./publicRejection.ts";
 import * as log from "../../utils/logger";
 
 type ErrorFields = {
+  message?: unknown;
   code?: string;
   type?: string;
   reason?: string;
@@ -32,12 +35,18 @@ export async function controlChatErrorResponse(response: Response): Promise<Resp
   const error = payload?.error;
   const retryHeader = parseRetryAfterHeader(response.headers);
   const retryAt = retryHeader ?? error?.reset_at ?? error?.retry_after;
-  const body = buildControlledErrorBody(response.status, {
+  const classification = {
     code: error?.code,
     type: error?.type,
     reason: error?.reason,
     retryAfter: retryAt,
-  });
+  };
+  // OmniRoute's own pre-routing refusals keep their wording (quota reset time, key scope);
+  // anything else gets a controlled message, except numeric-only client recovery text.
+  const ownMessage = readPublicRejectionMessage(response, error?.message);
+  const body = ownMessage
+    ? buildErrorBody(response.status, ownMessage, undefined, classification)
+    : buildControlledErrorBody(response.status, classification, error?.message);
   const headers = new Headers({ "Content-Type": "application/json" });
   if (typeof body.error.retry_after === "number") {
     headers.set("Retry-After", String(body.error.retry_after));

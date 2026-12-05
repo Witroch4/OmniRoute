@@ -85,7 +85,9 @@ test("Responses format: content then bare close emits response.failed, not a sil
   assert.match(text, /partial/);
   // ...and the close must be flagged with the format's failure terminal.
   assert.match(text, /response\.failed/);
-  assert.match(text, /Upstream stream ended without a terminal marker/);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.match(text, /Bad gateway - upstream provider error/);
+  assert.doesNotMatch(text, /terminal marker/);
 });
 
 test("Responses format: response.completed counts as terminal, no synthetic failure", async () => {

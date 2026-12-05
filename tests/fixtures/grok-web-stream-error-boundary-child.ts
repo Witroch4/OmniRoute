@@ -440,7 +440,8 @@ test("chatCore converts a Grok post-content failure into terminal wire error and
   const wire = await result.response.text();
   assert.match(wire, /"content":"pipeline partial"/);
   assert.match(wire, /"finish_reason":"error"/);
-  assert.match(wire, /"message":"Grok upstream stream failed"/);
+  assert.match(wire, /"message":"Bad gateway - upstream provider error"/);
+  assert.doesNotMatch(wire, /Grok upstream stream failed/);
   assert.match(wire, /"type":"server_error"/);
   assert.match(wire, /"code":"server_error"/);
   assert.match(wire, /data: \[DONE\]/);

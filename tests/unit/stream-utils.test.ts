@@ -1325,7 +1325,8 @@ test("createSSEStream translate mode aborts on Responses failure with rate limit
         },
       }
     ),
-    /Rate limit reached for gpt-5\.4|Upstream failure/
+    // The stream rejects with the controlled public message, never the upstream prose.
+    /Rate limit exceeded|Upstream failure/
   );
 
   assert.ok(onCompletePayload, "should capture completion payload before aborting");
@@ -2152,7 +2153,7 @@ test("createSSEStream passthrough aborts on Responses usage-limit failures and r
         },
       }
     ),
-    /weekly usage limit|Upstream failure/
+    /Rate limit exceeded|Upstream failure/
   );
 
   assert.ok(failurePayload, "should report the stream failure before aborting");
@@ -2250,7 +2251,7 @@ test("createSSEStream passthrough mode decrements pending requests on failure", 
         },
       }
     ),
-    /Test failure|Upstream failure/
+    /Bad gateway - upstream provider error|Upstream failure/
   );
 
   assert.ok(failurePayload, "should report the stream failure");

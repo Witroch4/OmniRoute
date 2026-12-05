@@ -372,7 +372,9 @@ test("HuggingChat partial failures reach stream finalization, persistence, and f
 
     assert.match(wire, /partial answer/);
     assert.match(wire, /"finish_reason":"error"/);
-    assert.match(wire, new RegExp(publicErrorMessage));
+    // Public wire: controlled message; the upstream wording stays in persistence.
+    assert.match(wire, /Bad gateway - upstream provider error/);
+    assert.doesNotMatch(wire, new RegExp(publicErrorMessage));
     assert.match(wire, /data: \[DONE\]/);
     assert.doesNotMatch(wire, /"finish_reason":"stop"/);
     assert.doesNotMatch(wire, /\/srv\/omniroute/);

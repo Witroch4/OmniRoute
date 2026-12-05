@@ -5,6 +5,7 @@ import { resolveChatRequestBody } from "./requestBody";
 import { getComboCredentialAvailability } from "./comboCredentialAvailability.ts";
 import * as chatAdmission from "./chatAdmission.ts";
 import { rememberPublicChatModel, withControlledChatErrors } from "./chat/publicErrors.ts";
+import { markPublicRejection } from "./chat/publicRejection.ts";
 import { buildClientRawRequest, resolveDispatchClientRawRequest } from "./chat/clientRawRequest.ts";
 import {
   acquireApiKeyConcurrencySlot,
@@ -625,8 +626,9 @@ async function handleChatImplementation(
       max_tokens?: unknown;
       n?: unknown;
     };
+    // Names only the caller's own parameter, so the boundary may show it (see publicRejection).
     const badParam = (name: string, msg: string) =>
-      errorResponse(HTTP_STATUS.BAD_REQUEST, `${name}: ${msg}`);
+      markPublicRejection(errorResponse(HTTP_STATUS.BAD_REQUEST, `${name}: ${msg}`));
     if (b.temperature !== undefined) {
       if (typeof b.temperature !== "number" || Number.isNaN(b.temperature)) {
         return badParam("temperature", "must be a number");

@@ -361,8 +361,9 @@ test("real streaming pipeline locks only current connection/model; sibling and s
             assert.equal(failed.status, 404, wire);
             assert.match(wire, /"type":"invalid_request_error"/);
             assert.doesNotMatch(wire, /STREAM_READINESS_TIMEOUT/);
-            assert.ok(wire.includes(title));
-            assert.ok(wire.includes(detail));
+            // Through handleChat the public boundary drops Cursor's entitlement prose; the
+            // executor-level tests above still assert the projected title and guidance.
+            assert.ok(!wire.includes(title) && !wire.includes(detail), wire);
             assert.equal(fallback.isModelLocked("cursor", firstId, "fable-5"), true);
             assert.equal(fallback.isModelLocked("cursor", firstId, "composer-2.5"), false);
             assert.equal(fallback.isModelLocked("cursor", secondId, "fable-5"), false);
@@ -440,8 +441,8 @@ for (const stream of [false, true]) {
       const wire = await response.text();
       assert.equal(response.status, 429, wire);
       assert.match(wire, /rate_limit_error/);
-      assert.ok(wire.includes(quotaTitle), wire);
-      assert.ok(wire.includes(guidance), wire);
+      // The public boundary keeps the quota class and drops the upstream guidance prose.
+      assert.ok(!wire.includes(quotaTitle) && !wire.includes(guidance), wire);
       assert.doesNotMatch(wire, /POISON|weekly usage|Cursor model not found/);
       // Generic quota must not acquire the weekly entitlement's single-model lock.
       assert.equal(fallback.isModelLocked("cursor", id, "fable-5"), false);

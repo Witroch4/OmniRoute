@@ -110,7 +110,9 @@ test("mid-stream 503 error -> response.failed with status='failed'", () => {
     "response.error should be present when upstreamError is set"
   );
   assert.ok(completedEvent.data.response.error?.code, "response.error.code should be truthy");
-  assert.match(completedEvent.data.response.error?.message || "", /high demand/);
+  // Public wire: controlled message; the upstream/internal wording stays in logs.
+  assert.ok(completedEvent.data.response.error?.message);
+  assert.doesNotMatch(completedEvent.data.response.error?.message || "", /high demand/);
 
   // ── Step 4: Verify the reverse — no upstreamError = status "completed" ──
   const cleanState = initState(FORMATS.OPENAI_RESPONSES);

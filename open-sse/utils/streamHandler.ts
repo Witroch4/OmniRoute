@@ -4,7 +4,12 @@ import type { StreamControllerOptions } from "./streamControllerTypes.ts";
 import { trackPendingRequest } from "@/lib/usageDb";
 import { STREAM_ACTIVE_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from "../config/constants.ts";
 import { FORMATS } from "../translator/formats.ts";
-import { buildControlledErrorBody, sanitizeErrorMessage } from "./error.ts";
+import {
+  buildControlledErrorBody,
+  isControlledErrorCode,
+  sanitizeErrorMessage,
+  type ErrorBodyClassification,
+} from "./error.ts";
 import { PENDING_REQUEST_CLEARED_MARKER } from "./stream.ts";
 import { createCompletedResponsesToolHandoffWatcher } from "./responsesToolHandoff.ts";
 import { createStreamContentWatcher, type StreamContentWatcher } from "./streamReadiness.ts";
@@ -167,6 +172,19 @@ function getErrorStatusCode(error: unknown): number {
     }
   }
   return 502;
+}
+
+/** Carry a thrown error's identifiers (e.g. `empty_content`) to the controlled wire frame. */
+function getErrorCodeClassification(
+  error: unknown
+): Pick<ErrorBodyClassification, "code" | "type"> | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const { code, type } = error as { code?: unknown; type?: unknown };
+  const classification = {
+    ...(typeof code === "string" && code ? { code } : {}),
+    ...(typeof type === "string" && type ? { type } : {}),
+  };
+  return Object.keys(classification).length > 0 ? classification : undefined;
 }
 
 function isDeadlineAbortReason(reason: unknown): reason is Error {
@@ -454,9 +472,20 @@ export function createStreamController({
   return controller;
 }
 
-export function buildStreamErrorChunks(statusCode: number, clientResponseFormat?: string | null) {
+/** Reason the disconnect guard reports for a stream that framed SSE but carried no output. */
+export const EMPTY_STREAM_REASON = "Provider returned empty content";
+
+export function buildStreamErrorChunks(
+  statusCode: number,
+  clientResponseFormat?: string | null,
+  classification?: Pick<ErrorBodyClassification, "code" | "type">
+) {
   const statusMapping = getStreamErrorStatusMapping(statusCode);
-  const publicErrorMessage = buildControlledErrorBody(statusCode).error.message;
+  const publicError = buildControlledErrorBody(statusCode, classification).error;
+  const publicErrorMessage = publicError.message;
+  // A controlled failure (`empty_content`, `insufficient_quota`, …) keeps its code on the
+  // wire: combo quality checks and clients key off it. Others keep the status mapping.
+  const classifiedCode = isControlledErrorCode(publicError.code) ? publicError.code : undefined;
 
   if (isResponsesClientFormat(clientResponseFormat)) {
     const errorEvent = {
@@ -472,7 +501,7 @@ export function buildStreamErrorChunks(statusCode: number, clientResponseFormat?
         error: {
           message: publicErrorMessage,
           type: statusMapping.responses.type,
-          code: statusMapping.responses.code,
+          code: classifiedCode ?? statusMapping.responses.code,
         },
       },
     };
@@ -510,7 +539,7 @@ export function buildStreamErrorChunks(statusCode: number, clientResponseFormat?
     error: {
       message: publicErrorMessage,
       type: statusMapping.responses.type,
-      code: statusMapping.responses.code,
+      code: classifiedCode ?? statusMapping.responses.code,
     },
   };
 
@@ -637,7 +666,7 @@ function resolveSilentCloseOutcome(input: {
     // A translated/client stop is insufficient: the executed native protocol
     // must also have supplied an ordinary terminal on a trusted origin.
     if (!(input.clientTerminalSeen && input.permitsEmptyTurn?.())) {
-      return { kind: "error", reason: "Provider returned empty content" };
+      return { kind: "error", reason: EMPTY_STREAM_REASON };
     }
   }
 
@@ -749,7 +778,8 @@ export function createDisconnectAwareStream(
               try {
                 for (const chunk of buildStreamErrorChunks(
                   502,
-                  streamController.clientResponseFormat
+                  streamController.clientResponseFormat,
+                  silentClose.reason === EMPTY_STREAM_REASON ? { code: "empty_content" } : undefined
                 )) {
                   controller.enqueue(chunk);
                 }
@@ -801,7 +831,8 @@ export function createDisconnectAwareStream(
           try {
             for (const chunk of buildStreamErrorChunks(
               statusCode,
-              streamController.clientResponseFormat
+              streamController.clientResponseFormat,
+              getErrorCodeClassification(error)
             )) {
               controller.enqueue(chunk);
             }

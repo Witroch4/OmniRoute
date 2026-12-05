@@ -200,7 +200,7 @@ test("a partial Z.ai failure stays strict Chat and persists as pipeline failure"
   assert.deepEqual(Object.keys(terminal).sort(), ["choices", "error", "object"]);
   assert.deepEqual(terminal.choices, [{ index: 0, delta: {}, finish_reason: "error" }]);
   assert.deepEqual(terminal.error, {
-    message: "Z.ai stream failed: stream aborted upstream",
+    message: "Bad gateway - upstream provider error",
     type: "server_error",
     code: "server_error",
   });
@@ -216,7 +216,8 @@ test("a partial Z.ai failure is translated to Claude and persists as failure", a
   assert.match(result.output, /partial answer/, "translated partial content is preserved");
   assert.match(result.output, /event: error\r?\n/);
   assert.match(result.output, /"type":"error"/);
-  assert.match(result.output, /"message":"Z\.ai stream failed: stream aborted upstream"/);
+  assert.match(result.output, /"message":"Bad gateway - upstream provider error"/);
+  assert.doesNotMatch(result.output, /Z\.ai stream failed/);
   assert.match(result.output, /event: message_stop\r?\n/);
   assert.doesNotMatch(result.output, /response\.failed|event: response\.failed/);
   assert.doesNotMatch(result.output, /finish_reason|data: \[DONE\]/);
