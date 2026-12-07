@@ -14,6 +14,7 @@ import { resolveCcDiscoveryAliasStrip } from "@/lib/ccDiscoveryAliasResolve";
 import { getProviderCredentialsWithQuotaPreflight } from "@/sse/services/auth";
 import { acquireCodexWsLease, releaseCodexWsLease } from "@/sse/services/codexWsLease";
 import { enforceApiKeyPolicy } from "@/shared/utils/apiKeyPolicy";
+import { hasApiKeyModelRestrictions } from "@/shared/utils/resolvedModelAccess";
 import { checkAndRefreshToken } from "@/sse/services/tokenRefresh";
 import { resolveCodexWsModelInfo } from "./modelResolution";
 import { isFeatureFlagEnabled } from "@/shared/utils/featureFlags";
@@ -358,6 +359,70 @@ async function authenticate(body: JsonRecord) {
   });
 }
 
+function hasCodexBudgetRules(apiKeyId: string | null | undefined): boolean {
+  if (!apiKeyId) return false;
+  return listModelBudgetRules(apiKeyId).some(
+    (rule) => rule.sourceProvider.toLowerCase() === "codex"
+  );
+}
+
+export type ResponsesWsHttpOnlyReason = "managed_lease" | "model_policy" | "codex_budget_rules";
+
+/**
+ * Keys whose traffic must stay on the HTTP /v1/responses pipeline, which is the only one that
+ * applies their whole policy:
+ *  - model policy (allow/block lists, quotas, forced model): HTTP resolves the bare
+ *    `gpt-*` id Codex sends to `codex/gpt-*` before checking it, this bridge checks the bare id,
+ *    so a `codex/*` allowlist refuses every turn here; quota models always need HTTP; and a
+ *    forced model is not applied here. `allowedCombos` is not on the list: every key carries
+ *    `combo/*` by default and combo names are checked the same way on both transports;
+ *  - Codex model-budget rules: the redirect and the model echo only exist on HTTP;
+ *  - exclusive managed leases: need the fenced HTTP transport.
+ * Deciding it at the handshake matters for the client: Codex CLI treats an HTTP 426 on the
+ * upgrade as "use HTTP" and switches after ONE attempt for the whole session, while a refusal
+ * after the 101 (in prepare) looks like a network drop and is retried ~7 times with
+ * "Reconnecting... n/5" on the user's screen before it falls back.
+ */
+export function getResponsesWsHttpOnlyReason(
+  metadata: ApiKeyMetadata | null | undefined
+): ResponsesWsHttpOnlyReason | null {
+  if (!metadata) return null;
+  if (isExclusiveLeaseManagedKey(metadata)) return "managed_lease";
+  if (
+    hasApiKeyModelRestrictions(metadata) ||
+    (Array.isArray(metadata.allowedQuotas) && metadata.allowedQuotas.length > 0) ||
+    (typeof metadata.forcedModel === "string" && metadata.forcedModel.trim() !== "")
+  ) {
+    return "model_policy";
+  }
+  if (hasCodexBudgetRules(metadata.id)) return "codex_budget_rules";
+  return null;
+}
+
+/**
+ * The relay's "authenticate" action runs before it answers the WebSocket upgrade. Besides the
+ * credential check, refuse here (426, before the 101) the keys that this transport would refuse
+ * on every turn anyway, so the client goes straight to HTTP. The text names no model or route.
+ */
+async function authenticateUpgrade(body: JsonRecord) {
+  const authResponse = await authenticate(body);
+  if (!authResponse.ok) return authResponse;
+  const apiKey = extractWsTokenFromRequest(getAuthRequest(body));
+  if (!apiKey) return authResponse;
+  // Metadata failures keep today's path: prepare() re-checks and fails closed.
+  const metadata = await getApiKeyMetadata(apiKey).catch(() => null);
+  const reason = getResponsesWsHttpOnlyReason(metadata);
+  if (!reason) return authResponse;
+  log.info(
+    `[codex-responses-ws] key "${metadata?.name ?? "?"}" sent to HTTP/SSE Responses at the upgrade (${reason})`
+  );
+  return jsonError(
+    426,
+    "responses_websocket_http_fallback",
+    "Retry this request over HTTP/SSE Responses"
+  );
+}
+
 /**
  * #6564: the WS bridge authenticates the API key (see `authenticate()`) but
  * historically never enforced the API-key model/combo policy the HTTP
@@ -567,10 +632,7 @@ async function resolveCodexRequestContext(
   // redirect invisible. This trades convenience (that key loses the WS transport) for
   // correctness (the cap can no longer be bypassed by switching transports).
   if (metadata?.id) {
-    const codexBudgetRules = listModelBudgetRules(metadata.id).filter(
-      (rule) => rule.sourceProvider.toLowerCase() === "codex"
-    );
-    if (codexBudgetRules.length > 0) {
+    if (hasCodexBudgetRules(metadata.id)) {
       return {
         error: jsonError(
           400,
@@ -861,7 +923,7 @@ export async function POST(request: Request) {
 
   const action = typeof body.action === "string" ? body.action : "";
   if (action === "authenticate") {
-    return authenticate(body);
+    return authenticateUpgrade(body);
   }
   if (action === "prepare") {
     return prepare(body);
