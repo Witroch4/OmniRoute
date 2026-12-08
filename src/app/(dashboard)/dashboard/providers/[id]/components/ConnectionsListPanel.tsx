@@ -62,6 +62,7 @@ type ConnectionsListPanelProps = {
   handleToggleQuotaVisibility: (id: string, visible: boolean) => void;
   handleToggleClaudeExtraUsage: (id: string, enabled: boolean) => void;
   handleToggleCodexPaidCredits: (id: string, enabled: boolean) => void;
+  handleToggleCodexAutoReset: (id: string, enabled: boolean) => void;
   canAutoSync?: boolean;
   handleToggleConnectionAutoSync?: (connectionId: string, enabled: boolean) => void;
   handleToggleCliproxyapiMode: (id: string, enabled: boolean) => void;
@@ -153,6 +154,7 @@ export default function ConnectionsListPanel({
   handleToggleQuotaVisibility,
   handleToggleClaudeExtraUsage,
   handleToggleCodexPaidCredits,
+  handleToggleCodexAutoReset,
   handleToggleConnectionAutoSync,
   handleToggleCliproxyapiMode,
   handleSetUpstreamProxyMode,
@@ -410,6 +412,7 @@ export default function ConnectionsListPanel({
                 onToggleClaudeExtraUsage={(enabled) =>
                   handleToggleClaudeExtraUsage(conn.id, enabled)
                 }
+                onToggleCodexAutoReset={(enabled) => handleToggleCodexAutoReset(conn.id, enabled)}
                 onToggleCodexPaidCredits={(enabled) =>
                   handleToggleCodexPaidCredits(conn.id, enabled)
                 }
@@ -608,6 +611,9 @@ export default function ConnectionsListPanel({
                     )}
                     onToggleClaudeExtraUsage={(enabled) =>
                       handleToggleClaudeExtraUsage(conn.id, enabled)
+                    }
+                    onToggleCodexAutoReset={(enabled) =>
+                      handleToggleCodexAutoReset(conn.id, enabled)
                     }
                     onToggleCodexPaidCredits={(enabled) =>
                       handleToggleCodexPaidCredits(conn.id, enabled)

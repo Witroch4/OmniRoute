@@ -6,8 +6,9 @@
  * over the cap) to keep the god-file from growing, mirroring the
  * useReorderByAvailability precedent in this same directory.
  *
- * Owns the single-connection toggle for the opt-in "allow paid Codex
- * credits after subscription quota exhaustion" setting.
+ * Owns the single-connection toggles for the opt-in "allow paid Codex
+ * credits after subscription quota exhaustion" and "redeem a banked reset
+ * credit automatically when the quota runs out" settings.
  */
 
 import type { ConnectionRowConnection } from "../components/ConnectionRow";
@@ -31,6 +32,7 @@ export interface UseCodexPaidCreditsToggleParams {
 
 export interface UseCodexPaidCreditsToggleReturn {
   handleToggleCodexPaidCredits: (connectionId: string, enabled: boolean) => Promise<void>;
+  handleToggleCodexAutoReset: (connectionId: string, enabled: boolean) => Promise<void>;
 }
 
 export function useCodexPaidCreditsToggle({
@@ -100,5 +102,49 @@ export function useCodexPaidCreditsToggle({
     }
   };
 
-  return { handleToggleCodexPaidCredits };
+  const handleToggleCodexAutoReset = async (connectionId: string, enabled: boolean) => {
+    const failed = providerText(
+      t,
+      "failedUpdateCodexAutoReset",
+      "Failed to update Codex automatic reset"
+    );
+    try {
+      // Only this key: the route merges, so newer runtime quota state is left alone.
+      const res = await fetch(`/api/providers/${connectionId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerSpecificData: { codexAutoReset: enabled } }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        notify.error(data.error || failed);
+        return;
+      }
+
+      setConnections((prev) =>
+        prev.map((connection) =>
+          connection.id === connectionId
+            ? {
+                ...connection,
+                providerSpecificData: {
+                  ...(connection.providerSpecificData || {}),
+                  codexAutoReset: enabled,
+                },
+              }
+            : connection
+        )
+      );
+      notify.success(
+        enabled
+          ? providerText(t, "codexAutoResetEnabled", "Codex automatic reset enabled")
+          : providerText(t, "codexAutoResetDisabled", "Codex automatic reset disabled")
+      );
+    } catch (error) {
+      console.error("Error toggling Codex automatic reset:", error);
+      notify.error(failed);
+    }
+  };
+
+  return { handleToggleCodexPaidCredits, handleToggleCodexAutoReset };
 }

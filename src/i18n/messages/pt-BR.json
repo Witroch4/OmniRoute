@@ -6863,6 +6863,11 @@
     "codexPaidCreditsToggleTitle": "Permitir créditos pagos do Codex após o esgotamento da cota da assinatura (cobranças adicionais podem ser aplicadas)",
     "codexPaidCreditsEnabled": "Créditos pagos do Codex habilitados (cobranças adicionais podem ser aplicadas)",
     "codexPaidCreditsDisabled": "Créditos pagos do Codex desabilitados",
+    "codexAutoResetShort": "Redefinir sozinho",
+    "codexAutoResetToggleTitle": "Quando a cota semanal ou mensal zerar, usar sozinho uma redefinição guardada (ela é gasta e não volta)",
+    "codexAutoResetEnabled": "Redefinição automática do Codex ligada",
+    "codexAutoResetDisabled": "Redefinição automática do Codex desligada",
+    "failedUpdateCodexAutoReset": "Não foi possível mudar a redefinição automática do Codex",
     "failedUpdateCodexPaidCredits": "Falha ao atualizar a política de créditos pagos do Codex",
     "allowCodexPaidCreditsLabel": "Permitir créditos pagos do Codex",
     "allowCodexPaidCreditsDescription": "Permite que esta conta use créditos pagos depois que a cota da assinatura atingir o limite de corte. Requer créditos disponíveis informados pela OpenAI; pode gerar cobranças. Os limites do Spark e os cooldowns do upstream continuam se aplicando. A disponibilidade de créditos é verificada mesmo se o preflight de cota estiver desabilitado."

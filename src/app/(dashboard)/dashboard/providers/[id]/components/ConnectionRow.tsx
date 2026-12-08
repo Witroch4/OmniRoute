@@ -109,6 +109,7 @@ export default function ConnectionRow({
   onToggleQuotaVisibility,
   onToggleClaudeExtraUsage,
   onToggleCodexPaidCredits,
+  onToggleCodexAutoReset,
   onToggleAutoSync,
   onToggleCodex5h,
   onToggleCodexWeekly,
@@ -269,6 +270,7 @@ export default function ConnectionRow({
     ? isClaudeExtraUsageBlockEnabled("claude", connection.providerSpecificData)
     : false;
   const codexPaidCreditsEnabled = connection.providerSpecificData?.allowPaidCredits === true;
+  const codexAutoResetEnabled = connection.providerSpecificData?.codexAutoReset === true;
   const codexPlanLabel = getCodexPlanLabel(!!isCodex, connection.providerSpecificData);
   // Per-account quota strip — gated per connection (not per page) so family
   // aliases and openai-compatible-* nodes with their own quotaEndpoint qualify.
@@ -495,6 +497,31 @@ export default function ConnectionRow({
                 >
                   {t("claudeExtraUsageShort")}{" "}
                   {!claudeBlockExtraUsageEnabled ? t("toggleOnShort") : t("toggleOffShort")}
+                </Button>
+              </>
+            )}
+            {isCodex && connection.provider === "codex" && onToggleCodexAutoReset && (
+              <>
+                <span className="hidden text-text-muted/30 select-none sm:inline">|</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="autorenew"
+                  onClick={() => onToggleCodexAutoReset(!codexAutoResetEnabled)}
+                  className={`h-auto min-h-0 gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${
+                    codexAutoResetEnabled
+                      ? "bg-success/15 text-success hover:bg-success/25"
+                      : "bg-bg-subtle text-text-muted/50 hover:text-text-muted hover:bg-bg-subtle"
+                  }`}
+                  title={providerText(
+                    t,
+                    "codexAutoResetToggleTitle",
+                    "When the weekly or monthly quota runs out, redeem a banked reset credit automatically (the credit is spent and cannot be returned)"
+                  )}
+                  aria-pressed={codexAutoResetEnabled}
+                >
+                  {providerText(t, "codexAutoResetShort", "Auto reset")}{" "}
+                  {codexAutoResetEnabled ? t("toggleOnShort") : t("toggleOffShort")}
                 </Button>
               </>
             )}

@@ -274,6 +274,8 @@ const EXPECTED: Record<InventoryKind, Record<string, number>> = {
     "src/lib/providers/volcenginePlanBinding.ts": 1,
     "src/lib/proxyEgress.ts": 1,
     "src/lib/quota/connectionRecovery.ts": 2,
+    // Fork: lists opted-in Codex accounts only; codexAutoReset.ts fences each one.
+    "src/lib/services/codexAutoResetWatcher.ts": 1,
     "src/lib/sync/bundle.ts": 1,
     // #11495: verify-only sweep queries oauth + cookie connections
     // #13874: the health check re-reads the row inside the refresh lane to see whether
@@ -287,6 +289,8 @@ const EXPECTED: Record<InventoryKind, Record<string, number>> = {
     // catalog, the export selection and the import match set. Read-only state, no dispatch.
     "src/lib/transfer/providerTransfer.ts": 1,
     "src/lib/usage/callLogs.ts": 1,
+    // Fork: automatic reset-credit redemption; fenced like codexResetCredits.ts.
+    "src/lib/usage/codexAutoReset.ts": 1,
     "src/lib/usage/codexResetCredits.ts": 1,
     "src/lib/usage/comboScoringInspector.ts": 1,
     "src/lib/usage/glmResetCards.ts": 1,
@@ -351,6 +355,7 @@ const CLASSIFICATION: Record<InventoryKind, Record<string, BypassClass>> = {
         "src/lib/providers/volcPlanAutoSyncBackfill.ts",
         "src/lib/providers/volcenginePlanBinding.ts",
         "src/lib/services/quotaAutoPing.ts",
+        "src/lib/usage/codexAutoReset.ts",
         "src/lib/usage/codexResetCredits.ts",
         "src/lib/usage/glmResetCards.ts",
         "src/lib/usage/grokResetCredits.ts",
@@ -462,6 +467,7 @@ test("managed request surfaces are fenced centrally or rejected before independe
     "src/lib/modelValidation/runner.ts",
     "src/lib/services/quotaAutoPing.ts",
     "src/lib/services/quotaAutoPingManual.ts",
+    "src/lib/usage/codexAutoReset.ts",
     "src/lib/usage/codexResetCredits.ts",
     "src/lib/usage/glmResetCards.ts",
     "src/lib/usage/grokResetCredits.ts",

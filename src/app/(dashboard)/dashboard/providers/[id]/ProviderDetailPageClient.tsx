@@ -156,6 +156,7 @@ export default function ProviderDetailPageClient() {
     handleToggleQuotaVisibility,
     handleToggleClaudeExtraUsage,
     handleToggleCodexPaidCredits,
+    handleToggleCodexAutoReset,
     handleToggleCodexLimit,
     handleToggleCliproxyapiMode,
     handleSetUpstreamProxyMode,
@@ -748,6 +749,7 @@ export default function ProviderDetailPageClient() {
                 handleToggleQuotaVisibility={handleToggleQuotaVisibility}
                 handleToggleClaudeExtraUsage={handleToggleClaudeExtraUsage}
                 handleToggleCodexPaidCredits={handleToggleCodexPaidCredits}
+                handleToggleCodexAutoReset={handleToggleCodexAutoReset}
                 canAutoSync={!usesCuratedModelsOnly && compatibleSupportsModelImport}
                 handleToggleConnectionAutoSync={handleToggleConnectionAutoSync}
                 handleToggleCliproxyapiMode={handleToggleCliproxyapiMode}

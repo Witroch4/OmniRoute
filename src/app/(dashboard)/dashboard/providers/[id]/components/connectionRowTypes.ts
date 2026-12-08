@@ -49,6 +49,7 @@ export interface ConnectionRowProps {
   onToggleQuotaVisibility?: (visible: boolean) => void;
   onToggleClaudeExtraUsage?: (enabled?: boolean) => void;
   onToggleCodexPaidCredits?: (enabled: boolean) => void;
+  onToggleCodexAutoReset?: (enabled: boolean) => void;
   onToggleAutoSync?: (enabled: boolean) => void;
   onToggleCodex5h?: (enabled?: boolean) => void;
   onToggleCodexWeekly?: (enabled?: boolean) => void;

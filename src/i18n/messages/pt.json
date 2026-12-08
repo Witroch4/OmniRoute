@@ -6834,6 +6834,11 @@
     "codexPaidCreditsToggleTitle": "Permitir créditos pagos do Codex depois de esgotada a quota da subscrição (podem aplicar-se custos adicionais)",
     "codexPaidCreditsEnabled": "Créditos pagos do Codex ativados (podem aplicar-se custos adicionais)",
     "codexPaidCreditsDisabled": "Créditos pagos do Codex desativados",
+    "codexAutoResetShort": "Repor sozinho",
+    "codexAutoResetToggleTitle": "Quando a quota semanal ou mensal esgotar, usar automaticamente uma reposição guardada (é gasta e não volta)",
+    "codexAutoResetEnabled": "Reposição automática do Codex ligada",
+    "codexAutoResetDisabled": "Reposição automática do Codex desligada",
+    "failedUpdateCodexAutoReset": "Não foi possível alterar a reposição automática do Codex",
     "failedUpdateCodexPaidCredits": "Falha ao atualizar a política de créditos pagos do Codex",
     "allowCodexPaidCreditsLabel": "Permitir créditos pagos do Codex",
     "allowCodexPaidCreditsDescription": "Allow this account to use paid credits after its subscription quota reaches the cutoff. Requires available credits reported by OpenAI; may incur charges. Spark limits and upstream cooldowns still apply. Credit availability is checked even if quota preflight is disabled."

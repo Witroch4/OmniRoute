@@ -682,6 +682,9 @@ export async function registerNodejs(): Promise<void> {
     const { startCodexWakeups } = await import("@/lib/services/codexWakeups");
     startCodexWakeups();
     console.log("[STARTUP] Codex wakeup scheduler started (no-op until a task is created)");
+    const { startCodexAutoResetWatcher } = await import("@/lib/services/codexAutoResetWatcher");
+    startCodexAutoResetWatcher();
+    console.log("[STARTUP] Codex auto-reset watcher started (opt-in per account)");
     // Optional: cloud/model sync is skipped in headless mode (src/lib/system/headless.ts).
     if (!skipInHeadless("cloud-sync")) {
       const cloudSyncInitialized = await ensureCloudSyncInitialized();

@@ -205,6 +205,7 @@ export interface UseProviderConnectionsReturn {
   handleToggleQuotaVisibility: (connectionId: string, visible: boolean) => Promise<void>;
   handleToggleClaudeExtraUsage: (connectionId: string, enabled: boolean) => Promise<void>;
   handleToggleCodexPaidCredits: (connectionId: string, enabled: boolean) => Promise<void>;
+  handleToggleCodexAutoReset: (connectionId: string, enabled: boolean) => Promise<void>;
   handleToggleCodexLimit: (connectionId: string, field: string, enabled: boolean) => Promise<void>;
   handleToggleCliproxyapiMode: (connectionId: string, enabled: boolean) => Promise<void>;
   handleSetUpstreamProxyMode: (
@@ -560,7 +561,7 @@ export function useProviderConnections(
 
   // Codex paid-credits toggle — extracted to its own hook (see
   // useCodexPaidCreditsToggle.ts) to keep this file under the file-size cap.
-  const { handleToggleCodexPaidCredits } = useCodexPaidCreditsToggle({
+  const { handleToggleCodexPaidCredits, handleToggleCodexAutoReset } = useCodexPaidCreditsToggle({
     connections,
     setConnections,
     notify,
@@ -1146,6 +1147,7 @@ export function useProviderConnections(
     handleToggleQuotaVisibility,
     handleToggleClaudeExtraUsage,
     handleToggleCodexPaidCredits,
+    handleToggleCodexAutoReset,
     handleToggleCodexLimit,
     handleToggleCliproxyapiMode,
     handleSetUpstreamProxyMode,

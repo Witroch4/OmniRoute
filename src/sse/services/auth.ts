@@ -26,6 +26,7 @@ import {
   clearConnectionErrorIfUnchanged,
 } from "@/lib/db/providers";
 import { getDbInstance } from "@/lib/db/core";
+import { requestCodexAutoReset } from "@/lib/usage/codexAutoResetTrigger";
 import { getRecentEgressIpForConnection, EGRESS_IP_LOOKUP_WINDOW_MS } from "@/lib/db/proxyLogs";
 import { validateApiKey } from "@/lib/db/apiKeys";
 import {
@@ -2619,6 +2620,10 @@ export async function markAccountUnavailable(
     structuredError?: { code?: string | null; type?: string | null } | null;
   } = {}
 ) {
+  // A spent Codex account may redeem a banked reset credit (opt-in). Fire and forget: the
+  // attempt re-reads the quota upstream and re-checks everything before spending.
+  if (provider === "codex" && status === 429) requestCodexAutoReset(connectionId);
+
   const currentMutex = markMutexes.get(connectionId) || Promise.resolve();
   let resolveMutex: (() => void) | undefined;
   markMutexes.set(
