@@ -19,17 +19,34 @@ export const CLAUDE_STANDARD_RESET_HOUR = 20;
  */
 export const CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG = "CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET";
 
-export function isClaudeKeyQuotaFollowingEarlyReset(): boolean {
+/**
+ * Fork (2026-12-09): the Codex counterpart, same default. The Codex account's own weekly
+ * window restarts every time a reset credit is redeemed (the auto-reset watcher included),
+ * and keys anchored on it got a whole new weekly cap on every redemption. Off by default:
+ * Codex keys also turn over only on the Thursday 20:00 (Fortaleza) grid. On: they follow
+ * the Codex principal/observed reset again (the behavior before this flag).
+ */
+export const CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG = "CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET";
+
+function isFlagOnKeepingDefault(flag: string): boolean {
   try {
-    return isFeatureFlagEnabled(CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG);
+    return isFeatureFlagEnabled(flag);
   } catch (error) {
     // An unreadable flag store must never loosen the keys' cap: keep the default.
     console.error(
-      `[apiKeyUsageLimits] Failed to resolve ${CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG}, using the standard Thursday reset:`,
+      `[apiKeyUsageLimits] Failed to resolve ${flag}, using the standard Thursday reset:`,
       error instanceof Error ? error.message : error
     );
     return false;
   }
+}
+
+export function isClaudeKeyQuotaFollowingEarlyReset(): boolean {
+  return isFlagOnKeepingDefault(CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG);
+}
+
+export function isCodexKeyQuotaFollowingEarlyReset(): boolean {
+  return isFlagOnKeepingDefault(CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET_FLAG);
 }
 
 /**

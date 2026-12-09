@@ -315,7 +315,12 @@ const WEEKLY_WINDOW_ENV_KEYS = [
   "OMNIROUTE_API_KEY_WEEKLY_WINDOW",
   "OMNIROUTE_API_KEY_WEEKLY_WINDOW_TIMEZONE",
   "TZ",
+  "CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET",
 ] as const;
+// The shared pool below is made of Codex accounts. Since 2026-12-09 Codex keys default to the
+// Thursday 20:00 grid; the provider-mode cases here exercise the observed-reset path, so they
+// opt back into it.
+const PROVIDER_MODE = { CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET: "true" } as const;
 
 async function withWeeklyWindowEnv<T>(
   values: Partial<Record<(typeof WEEKLY_WINDOW_ENV_KEYS)[number], string>>,
@@ -392,7 +397,7 @@ const POOL_NOW = Date.parse("2026-09-23T05:55:00.000Z");
 
 test("weekly window defaults to the earliest provider reset when the env is unset", async () => {
   const metadata = await seedSharedPoolKey("pool-default");
-  const status = await withWeeklyWindowEnv({}, () =>
+  const status = await withWeeklyWindowEnv(PROVIDER_MODE, () =>
     usageLimits.getApiKeyUsageLimitStatus(metadata, sharedPoolDeps(POOL_NOW))
   );
 
@@ -437,10 +442,10 @@ test("calendar weekly window does not move when the pool's accounts reset", asyn
   assert.equal(after.weeklySpentUsd, before.weeklySpentUsd);
 
   // Contrast: provider mode, same key, same hour.
-  const providerBefore = await withWeeklyWindowEnv({}, () =>
+  const providerBefore = await withWeeklyWindowEnv(PROVIDER_MODE, () =>
     usageLimits.getApiKeyUsageLimitStatus(metadata, sharedPoolDeps(POOL_NOW))
   );
-  const providerAfter = await withWeeklyWindowEnv({}, () =>
+  const providerAfter = await withWeeklyWindowEnv(PROVIDER_MODE, () =>
     usageLimits.getApiKeyUsageLimitStatus(metadata, afterDeps)
   );
   assert.equal(providerBefore.weeklySpentUsd, 50);

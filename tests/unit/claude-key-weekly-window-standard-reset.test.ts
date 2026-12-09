@@ -18,6 +18,7 @@ const claudeWindow = await import("../../src/lib/usage/claudeKeyWeeklyWindow.ts"
 const { weeklyBoundaryWindowMs } = await import("../../open-sse/services/dailyQuotaReset.ts");
 
 const FLAG = "CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET";
+const CODEX_FLAG = "CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET";
 
 // Saturday 2026-11-14 13:30 in Fortaleza (UTC-3, no DST). The standard Claude reset is
 // every Thursday 20:00 there = 23:00Z: the last one was 2026-11-12, the next is 2026-11-19.
@@ -37,11 +38,13 @@ async function resetStorage() {
 
 test.beforeEach(async () => {
   delete process.env[FLAG];
+  delete process.env[CODEX_FLAG];
   await resetStorage();
 });
 
 test.after(() => {
   delete process.env[FLAG];
+  delete process.env[CODEX_FLAG];
   core.resetDbInstance();
   apiKeysDb.resetApiKeyState();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -291,35 +294,93 @@ test("an unscoped key picks the earliest reset and uses the standard window for 
   assert.equal(status.weeklyWindowStartIso, EARLY_RESET_AT, "flag on keeps the observed window");
 });
 
-test("Codex keys are not touched: an early Codex reset still moves their window", async () => {
+async function seedCodexKey(name: string) {
   await updatePricing({
     codex: { "gpt-test": { input: 1, cached: 1, output: 1, reasoning: 1, cache_creation: 1 } },
   });
-  const created = await apiKeysDb.createApiKey("codex-key", "machine-codex-key");
+  const created = await apiKeysDb.createApiKey(name, `machine-${name}`);
   await apiKeysDb.updateApiKeyPermissions(created.id, {
     usageLimitEnabled: true,
     weeklyUsageLimitUsd: 100,
+    allowedModels: ["codex/*", "cx/*"],
   });
-  await usageHistory.saveRequestUsage({
-    provider: "codex",
-    model: "gpt-test",
-    apiKeyId: created.id,
-    apiKeyName: "codex-key",
-    tokens: { input: 2_000_000, output: 0 },
-    success: true,
-    timestamp: "2026-11-13T18:00:00.000Z",
-  });
-  seedEarlyReset("conn-codex", "codex");
+  for (const [millions, timestamp] of [
+    [50, "2026-11-12T20:00:00.000Z"], // the previous standard week
+    [7, "2026-11-13T10:00:00.000Z"], // this standard week, before the reset credit
+    [2, "2026-11-13T18:00:00.000Z"], // after the reset credit
+  ] as const) {
+    await usageHistory.saveRequestUsage({
+      provider: "codex",
+      model: "gpt-test",
+      apiKeyId: created.id,
+      apiKeyName: name,
+      tokens: { input: millions * 1_000_000, output: 0 },
+      success: true,
+      timestamp,
+    });
+  }
   const metadata = await apiKeysDb.getApiKeyMetadata(created.key);
   assert.ok(metadata);
+  return metadata;
+}
+
+test("by default a Codex reset credit does NOT move a Codex key's weekly window", async () => {
+  const metadata = await seedCodexKey("codex-default");
+  seedEarlyReset("conn-codex", "codex");
 
   const status = await usageLimits.getApiKeyUsageLimitStatus(
     { ...metadata, allowedConnections: ["conn-codex"] },
     depsFor([{ id: "conn-codex", provider: "codex" }])
   );
 
-  assert.equal(status.weeklyWindowStartIso, EARLY_RESET_AT);
+  assert.equal(status.weeklyWindowStartIso, STANDARD_START);
+  assert.equal(status.weeklyResetAtIso, STANDARD_RESET);
+  // 7 + 2 since Thursday: redeeming the credit on Friday does not hand the key a new cap.
+  assert.equal(status.weeklySpentUsd, 9);
+});
+
+test("a Codex key scoped only by its models (no connection list) also gets the Thursday window", async () => {
+  const metadata = await seedCodexKey("codex-unscoped-connections");
+  seedEarlyReset("conn-codex", "codex");
+
+  const status = await usageLimits.getApiKeyUsageLimitStatus(
+    { ...metadata, allowedConnections: [] },
+    depsFor([{ id: "conn-codex", provider: "codex" }])
+  );
+
+  assert.equal(status.weeklyWindowStartIso, STANDARD_START);
+  assert.equal(status.weeklySpentUsd, 9);
+});
+
+test("the Codex flag on (env or switch) follows the reset credit again, independent of Claude's", async () => {
+  const metadata = await seedCodexKey("codex-flag");
+  seedEarlyReset("conn-codex", "codex");
+  const scoped = { ...metadata, allowedConnections: ["conn-codex"] };
+  const deps = depsFor([{ id: "conn-codex", provider: "codex" }]);
+
+  process.env[FLAG] = "true"; // Claude's flag does not touch Codex keys
+  let status = await usageLimits.getApiKeyUsageLimitStatus(scoped, deps);
+  assert.equal(status.weeklyWindowStartIso, STANDARD_START, "Claude flag alone");
+
+  process.env[CODEX_FLAG] = "true";
+  status = await usageLimits.getApiKeyUsageLimitStatus(scoped, deps);
+  assert.equal(status.weeklyWindowStartIso, EARLY_RESET_AT, "Codex flag on");
   assert.equal(status.weeklySpentUsd, 2);
+
+  featureFlagsDb.setFeatureFlagOverride(CODEX_FLAG, "false");
+  status = await usageLimits.getApiKeyUsageLimitStatus(scoped, deps);
+  assert.equal(status.weeklyWindowStartIso, STANDARD_START, "switch off wins over env on");
+});
+
+test("Codex budget rules read the same Thursday window as the Codex key quota", async () => {
+  const metadata = await seedCodexKey("codex-budget-window");
+  seedEarlyReset("conn-codex", "codex");
+  const start = await usageLimits.getApiKeyWeeklyWindowStartIso(
+    { ...metadata, allowedConnections: ["conn-codex"] },
+    depsFor([{ id: "conn-codex", provider: "codex" }]),
+    NOW
+  );
+  assert.equal(start, STANDARD_START);
 });
 
 test("budget rules and the Cost Explorer read the same standard window", async () => {

@@ -7,6 +7,10 @@ import path from "node:path";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "om-codex-principal-"));
 process.env.DATA_DIR = dataDir;
 process.env.API_KEY_SECRET = "principal-reset-test";
+// These cases cover the Codex principal/observed-reset window, which since 2026-12-09 is the
+// opt-in path: by default Codex keys use the Thursday 20:00 grid (see
+// claude-key-weekly-window-standard-reset.test.ts).
+process.env.CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET = "true";
 const core = await import("../../src/lib/db/core.ts");
 const settings = await import("../../src/lib/db/settings.ts");
 const providers = await import("../../src/lib/db/providers.ts");

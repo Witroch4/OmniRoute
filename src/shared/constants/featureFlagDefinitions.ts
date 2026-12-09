@@ -543,8 +543,20 @@ export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
     key: "CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET",
     label: "Claude Key Quotas Follow Early Account Reset",
     description:
-      "By default an API key's weekly USD window for the Claude provider turns over only at the standard weekly reset (every Thursday 20:00, America/Fortaleza), so resetting the Claude account early (the Claude reset button, a credit refill) does not zero the keys' weekly spend. Turn on to make the keys' weekly window follow the account's observed reset instead, so an early reset zeroes them at the same instant. Claude provider only; Codex and other providers are unchanged. Covers the per-key USD quota, model budget rules, @@om-usage and the Cost Explorer since-reset range.",
+      "By default an API key's weekly USD window for the Claude provider turns over only at the standard weekly reset (every Thursday 20:00, America/Fortaleza), so resetting the Claude account early (the Claude reset button, a credit refill) does not zero the keys' weekly spend. Turn on to make the keys' weekly window follow the account's observed reset instead, so an early reset zeroes them at the same instant. Claude provider only; Codex has its own switch (CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET). Covers the per-key USD quota, model budget rules, @@om-usage and the Cost Explorer since-reset range.",
     descriptionI18nKey: "featureFlagClaudeKeyQuotaFollowsEarlyResetDescription",
+    category: "policies",
+    defaultValue: "false",
+    type: "boolean",
+    requiresRestart: false,
+    warningLevel: "caution",
+  },
+  {
+    key: "CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET",
+    label: "Codex Key Quotas Follow Early Account Reset",
+    description:
+      "By default an API key's weekly USD window for the Codex provider turns over only at the standard weekly reset (every Thursday 20:00, America/Fortaleza), the same grid as Claude keys, so redeeming a Codex reset credit (by hand or by the auto-reset) does not zero the keys' weekly spend. Turn on to make Codex keys follow the Codex account's observed (principal) reset instead, so each redemption zeroes them at the same instant. Covers the per-key USD quota, model budget rules, @@om-usage and the Cost Explorer since-reset range.",
+    descriptionI18nKey: "featureFlagCodexKeyQuotaFollowsEarlyResetDescription",
     category: "policies",
     defaultValue: "false",
     type: "boolean",

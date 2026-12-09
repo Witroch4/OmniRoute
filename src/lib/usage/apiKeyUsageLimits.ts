@@ -32,6 +32,7 @@ import { normalizeQuotaProvider, resolveQuotaProviderScope } from "./quotaProvid
 import {
   getClaudeStandardWeeklyWindow,
   isClaudeKeyQuotaFollowingEarlyReset,
+  isCodexKeyQuotaFollowingEarlyReset,
 } from "./claudeKeyWeeklyWindow";
 
 const FORTALEZA_UTC_OFFSET_MS = 3 * 60 * 60 * 1000;
@@ -474,21 +475,24 @@ async function getProviderWeeklyWindow(
     }
     if (providers.size === 1) preferredProvider = [...providers][0];
   }
-  // Claude keys measure against the standard Thursday 20:00 (Fortaleza) grid, not the
-  // account's observed reset, so an early reset of the account does not zero them.
-  let claudeStandardMemo: ReturnType<typeof getClaudeStandardWeeklyWindow> | null | undefined;
-  const claudeStandardWindow = () => {
-    if (claudeStandardMemo === undefined) {
-      claudeStandardMemo = isClaudeKeyQuotaFollowingEarlyReset()
-        ? null
-        : getClaudeStandardWeeklyWindow(nowMs);
+  // Claude and Codex keys measure against the standard Thursday 20:00 (Fortaleza) grid, not
+  // the account's observed reset, so an early reset of the account (Claude reset button,
+  // Codex reset credit) does not zero them. Each provider has its own opt-out flag.
+  const standardMemo = new Map<string, ReturnType<typeof getClaudeStandardWeeklyWindow> | null>();
+  const standardWindowFor = (rawProvider: string | null | undefined) => {
+    const provider = normalizeQuotaProvider(rawProvider);
+    if (provider !== "claude" && provider !== "codex") return null;
+    if (!standardMemo.has(provider)) {
+      const followsEarlyReset =
+        provider === "claude"
+          ? isClaudeKeyQuotaFollowingEarlyReset()
+          : isCodexKeyQuotaFollowingEarlyReset();
+      standardMemo.set(provider, followsEarlyReset ? null : getClaudeStandardWeeklyWindow(nowMs));
     }
-    return claudeStandardMemo;
+    return standardMemo.get(provider) ?? null;
   };
-  if (preferredProvider === "claude") {
-    const standard = claudeStandardWindow();
-    if (standard) return standard;
-  }
+  const preferredStandard = standardWindowFor(preferredProvider);
+  if (preferredStandard) return preferredStandard;
   if (preferredProvider) {
     const principal = await resolveProviderQuotaResetReference(preferredProvider, {
       ...deps,
@@ -514,8 +518,7 @@ async function getProviderWeeklyWindow(
         nowMs
       );
       if (resetAt) {
-        const standard =
-          normalizeProvider(connection.provider) === "claude" ? claudeStandardWindow() : null;
+        const standard = standardWindowFor(connection.provider);
         resetCandidates.push({
           connectionId: connection.id,
           provider: connection.provider,
@@ -535,8 +538,7 @@ async function getProviderWeeklyWindow(
         continue;
       const resetAt = resolveWeeklyResetAt(caches[connection.id]?.quotas, connection.id, nowMs);
       if (resetAt) {
-        const standard =
-          normalizeProvider(connection.provider) === "claude" ? claudeStandardWindow() : null;
+        const standard = standardWindowFor(connection.provider);
         resetCandidates.push({
           connectionId: connection.id,
           provider: connection.provider,
@@ -587,9 +589,9 @@ function getProcessTimeZone(): string {
  * Weekly window used by per-key USD limits.
  * - `provider` (default): end at the earliest weekly reset among the upstream
  *   connections the key can reach; rolling 7 days when none is known. For the Claude
- *   provider that reset is the standard Thursday 20:00 (America/Fortaleza) grid, not the
- *   account's observed reset, unless CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET is on
- *   (see `claudeKeyWeeklyWindow.ts`).
+ *   and Codex providers that reset is the standard Thursday 20:00 (America/Fortaleza) grid,
+ *   not the account's observed reset, unless CLAUDE_KEY_QUOTA_FOLLOWS_EARLY_RESET /
+ *   CODEX_KEY_QUOTA_FOLLOWS_EARLY_RESET is on (see `claudeKeyWeeklyWindow.ts`).
  * - `calendar`: the local week starting Monday 00:00 in
  *   OMNIROUTE_API_KEY_WEEKLY_WINDOW_TIMEZONE, or in the process timezone when unset.
  */
