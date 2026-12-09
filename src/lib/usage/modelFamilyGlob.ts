@@ -92,13 +92,39 @@ export function isNewerModelVersion(candidateId: string, currentId: string): boo
  * Returns null when the provider is unknown or nothing matches. Callers must
  * treat null as "no redirect" — a misconfigured rule is inert, never an error.
  */
-export function resolveFamilyTargetModel(provider: string, glob: string): string | null {
+export function resolveFamilyTargetModel(
+  provider: string,
+  glob: string,
+  liveIds: readonly string[] = []
+): string | null {
   if (!provider || !glob) return null;
   const entry = getRegistryEntry(provider);
-  if (!entry || !Array.isArray(entry.models)) return null;
+  const registryIds = Array.isArray(entry?.models)
+    ? entry.models.map((model) => (typeof model?.id === "string" ? model.id : ""))
+    : [];
+  if (registryIds.length === 0 && liveIds.length === 0) return null;
+  return pickNewestFamilyMember(mergeFamilyCandidateIds(registryIds, liveIds), glob);
+}
 
-  const ids = entry.models.map((model) => (typeof model?.id === "string" ? model.id : ""));
-  return pickNewestFamilyMember(ids, glob);
+/**
+ * Registry ids first, then the ids only the live (synced) catalog knows, shortest first.
+ *
+ * Fork: the static registry lags the provider. On 2026-12-09 it still topped Codex out at
+ * `gpt-6.1-sol` / `gpt-5.6-terra` while the accounts already served `gpt-6.2-sol` and
+ * `gpt-6.1-terra`, so a `gpt-*-sol*` overflow would not land on the newest Sol. Live ids
+ * close that gap; sorting them by length keeps the base id ahead of its effort variants on a
+ * version tie (`gpt-6.2-sol` before `gpt-6.2-sol-high`), the same tie rule the registry gives.
+ */
+export function mergeFamilyCandidateIds(
+  registryIds: readonly string[],
+  liveIds: readonly string[]
+): string[] {
+  const seen = new Set(registryIds.map((id) => id.toLowerCase()));
+  const extras = liveIds
+    .filter((id) => typeof id === "string" && id.length > 0 && !seen.has(id.toLowerCase()))
+    .filter((id, index, all) => all.indexOf(id) === index)
+    .sort((a, b) => a.length - b.length);
+  return [...registryIds, ...extras];
 }
 
 /**

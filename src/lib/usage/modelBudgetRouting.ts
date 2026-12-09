@@ -12,6 +12,7 @@
  */
 
 import { listModelBudgetRules, type ModelBudgetRule } from "@/lib/db/apiKeyModelBudgetRules";
+import { getActiveSyncedCatalog } from "@/lib/db/models/activeSyncedCatalog";
 import {
   getApiKeyFamilyRealSpendSince,
   getApiKeyWeeklyWindowStartIso,
@@ -44,6 +45,8 @@ export interface ModelBudgetRoutingDeps {
     sinceIso: string
   ) => Promise<number>;
   resolveTarget?: (provider: string, glob: string) => string | null;
+  /** Model ids the provider's synced catalog reports (newest models the registry lacks). */
+  getLiveModelIds?: (provider: string) => Promise<readonly string[]>;
   getWindowStartIso?: () => Promise<string>;
   warn?: (message: string) => void;
 }
@@ -57,6 +60,17 @@ const inertRulesWarned = new Set<string>();
 // (spend reads 0, rule never exhausts, never a failed request) but silently, so this is
 // the only signal an operator gets that a configured rule can never advance.
 const structuralSpendMismatchWarned = new Set<string>();
+
+async function getSyncedModelIds(provider: string): Promise<readonly string[]> {
+  try {
+    const catalog = await getActiveSyncedCatalog(provider);
+    return catalog.models
+      .map((model) => (typeof model?.id === "string" ? model.id : ""))
+      .filter((id) => id.length > 0);
+  } catch {
+    return []; // the registry alone still resolves, as before this fork change
+  }
+}
 
 export function clearModelBudgetRoutingCacheForTests(): void {
   spendCache.clear();
@@ -109,7 +123,12 @@ export async function resolveModelBudgetRedirect(
 
   const now = input.now ?? Date.now();
   const getFamilySpend = deps.getFamilySpend ?? getApiKeyFamilyRealSpendSince;
-  const resolveTarget = deps.resolveTarget ?? resolveFamilyTargetModel;
+  const getLiveModelIds = deps.getLiveModelIds ?? getSyncedModelIds;
+  // Only read when a rule is exhausted: the synced catalog is a DB read.
+  const resolveTarget = async (targetProvider: string, glob: string): Promise<string | null> =>
+    deps.resolveTarget
+      ? deps.resolveTarget(targetProvider, glob)
+      : resolveFamilyTargetModel(targetProvider, glob, await getLiveModelIds(targetProvider));
   const warn = deps.warn ?? ((message: string) => console.warn(`[BUDGET_ROUTING] ${message}`));
   const getWindowStartIso =
     deps.getWindowStartIso ??
@@ -169,7 +188,7 @@ export async function resolveModelBudgetRedirect(
     const sinceIso = await ensureSinceIso();
     if (!(await isRuleExhausted(rule, apiKeyId, sinceIso, getFamilySpend, now))) break;
 
-    const targetModel = resolveTarget(rule.targetProvider, rule.targetFamily);
+    const targetModel = await resolveTarget(rule.targetProvider, rule.targetFamily);
     if (!targetModel) {
       if (!inertRulesWarned.has(rule.id)) {
         inertRulesWarned.add(rule.id);
