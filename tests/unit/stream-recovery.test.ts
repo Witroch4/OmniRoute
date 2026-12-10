@@ -135,11 +135,103 @@ test("isRetryableStreamError: client aborts and unknown errors are NOT retryable
   assert.equal(isRetryableStreamError("nope"), false);
 });
 
-test("hasTerminalMarker detects OpenAI and Anthropic stream terminators", () => {
+test("hasTerminalMarker detects OpenAI, Anthropic, Responses, and Gemini stream terminators", () => {
   assert.equal(hasTerminalMarker(enc("data: {...}\n\ndata: [DONE]\n\n")), true);
   assert.equal(hasTerminalMarker(enc("event: message_stop\ndata: {}\n\n")), true);
-  assert.equal(hasTerminalMarker(enc("data: {\"choices\":[]}\n\n")), false);
+  assert.equal(
+    hasTerminalMarker(
+      enc(
+        'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"README.md"}}}]},"finishReason":"STOP"}]}\n\n'
+      )
+    ),
+    true
+  );
+  // Fork: Antigravity / Cloud Code wraps every chunk in `response`.
+  assert.equal(
+    hasTerminalMarker(
+      enc(
+        'data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":1}}}\n\n'
+      )
+    ),
+    true
+  );
+  assert.equal(
+    hasTerminalMarker(
+      enc(
+        'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]},"finishReason":null}]}\n\n'
+      )
+    ),
+    false
+  );
+  assert.equal(
+    hasTerminalMarker(
+      enc('data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]}}]}\n\n')
+    ),
+    false
+  );
+  // Fork: the words inside model TEXT are JSON-escaped and must not count as a terminator.
+  assert.equal(
+    hasTerminalMarker(
+      enc(
+        'data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"say \\"finishReason\\":\\"STOP\\""}]}}]}}\n\n'
+      )
+    ),
+    false
+  );
+  assert.equal(hasTerminalMarker(enc('data: {"choices":[]}\n\n')), false);
   assert.equal(hasTerminalMarker(enc("")), false);
+});
+
+test("createRecoverableStream passes a clean short Gemini SSE stream straight through without 4x retry", async () => {
+  let reopened = 0;
+  let finalizeCount = 0;
+  const geminiChunks = [
+    'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"thinking...","thought":true}]}}]}\n\n',
+    'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"docs/AI/LOCAL_DEV.md"}}},{"thoughtSignature":"sig123"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":25}}\n\n',
+  ];
+  const attempt1 = makeStream(geminiChunks, "close");
+
+  const rs = createRecoverableStream(
+    attempt1,
+    async () => {
+      reopened++;
+      return makeStream(geminiChunks, "close");
+    },
+    { finalize: () => finalizeCount++, now: () => 0 }
+  );
+
+  const { text, errored } = await readAll(rs);
+  assert.equal(errored, null);
+  assert.equal(
+    reopened,
+    0,
+    "completed Gemini SSE stream with finishReason must not trigger early-retry"
+  );
+  assert.equal(text, geminiChunks.join(""));
+  assert.equal(finalizeCount, 1);
+});
+
+// Fork: what a short Antigravity reply looks like on the wire (agy "responda apenas: ok",
+// 2026-12-10): one Cloud Code chunk that already carries finishReason. Before the fix every
+// such reply was re-opened 4 times — 5 identical generation calls on the shared accounts.
+test("createRecoverableStream does not re-open a short complete Antigravity (Cloud Code) reply", async () => {
+  let reopened = 0;
+  const cloudCodeChunks = [
+    'data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":1,"totalTokenCount":6},"modelVersion":"gemini-4-carbon-low"},"traceId":"t1"}\n\n',
+  ];
+  const rs = createRecoverableStream(
+    makeStream(cloudCodeChunks, "close"),
+    async () => {
+      reopened++;
+      return makeStream(cloudCodeChunks, "close");
+    },
+    { finalize: () => {}, now: () => 0 }
+  );
+
+  const { text, errored } = await readAll(rs);
+  assert.equal(errored, null);
+  assert.equal(reopened, 0, "a finished Cloud Code reply must reach the client once");
+  assert.equal(text, cloudCodeChunks.join(""));
 });
 
 test("createRecoverableStream retries an early truncation transparently", async () => {
