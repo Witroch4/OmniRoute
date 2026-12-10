@@ -57,10 +57,11 @@ const LIVE_ROSTER_IDS = [
 ] as const;
 
 // Served-and-observed ids the refresh must NOT hide (the PR retired these three).
+// Fork: `gemini-3-flash` is retired here (antigravityRetiredModels.ts, 2026-12-10: gone from
+// `agy models`, and every streamed reply re-opened 4 times), so it moved to the hidden list.
 const LIVE_FLASH_IDS_THAT_MUST_STAY = [
   "gemini-3.7-flash-tiered",
   "gemini-3.6-flash-tiered",
-  "gemini-3-flash",
   "gemini-3.8-flash-tiered",
 ] as const;
 
@@ -75,6 +76,8 @@ const STALE_IDS_THAT_STAY_HIDDEN = [
   // discovery must not hide them (upstream retired them).
   "gemini-3.1-flash-image",
   "gemini-3.1-flash-tts-preview",
+  // Fork: served by the roster but retired (see LIVE_FLASH_IDS_THAT_MUST_STAY).
+  "gemini-3-flash",
 ] as const;
 
 function liveFetchStub() {

@@ -2,6 +2,7 @@ import { hasNoRunnableEndpointAdapter } from "@/lib/providerModels/endpointAdapt
 import { isModelEndpointCapabilityGateEnabled } from "@/lib/providerModels/endpointCapabilityGateFlag";
 import { getModelEndpointDecision } from "@omniroute/open-sse/services/modelEndpointPolicy";
 import { isModelSelectable } from "@omniroute/open-sse/services/modelLifecycle";
+import { findRetiredAntigravityModel } from "@omniroute/open-sse/config/antigravityRetiredModels.ts";
 
 type CatalogModelPolicyInput = {
   id: string;
@@ -14,6 +15,10 @@ export function isUnifiedChatSourceModelSelectable(
   model: CatalogModelPolicyInput
 ): boolean {
   if (!isModelSelectable(provider, model.id)) return false;
+  // A model the chat pipeline refuses (antigravityRetiredModels.ts) must not be listed,
+  // even when a stored synced catalog predates its retirement and the live refresh is
+  // unavailable. Listing-only on purpose: stored catalogs also drive per-account dispatch.
+  if (findRetiredAntigravityModel(provider, model.id)) return false;
   if (
     getModelEndpointDecision(provider, model.id, model.supportedEndpoints).reason ===
     "provider-policy"

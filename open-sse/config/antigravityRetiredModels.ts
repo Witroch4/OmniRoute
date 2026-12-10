@@ -15,6 +15,13 @@
 //
 // Scope is deliberately the (provider, id) pair: the same Gemini ids are alive on
 // GitHub Copilot and on the Gemini API, which this module never matches.
+//
+// Gemini 3 Flash (`gemini-3-flash`), 2026-12-10: `agy models` (CLI 1.5.27) lists only
+// Gemini 4 Neon / Carbon / Hydrogen, the Orchestrators and Claude Opus / Sonnet 5.5.
+// Cloud Code still answers the id, but every streamed reply ends before the terminal
+// marker stream recovery waits for, so each request was re-opened 4 times (5 identical
+// generation calls on the shared accounts), and /v1/models kept listing it from a
+// stale synced catalog (src/lib/db/models/synced.ts now drops retired ids on read).
 
 export type RetiredAntigravityModel = {
   /** Human name of the retired family, for the error message. */
@@ -46,6 +53,9 @@ for (const [id, tier] of [
 ] as const) {
   RETIRED.set(id, { family: "Gemini 3.5 Flash", replacement: `gemini-3.8-flash-${tier}` });
 }
+
+// Gemini 3 Flash: the light Gemini 4 family (Hydrogen) is its successor in the agy catalog.
+RETIRED.set("gemini-3-flash", { family: "Gemini 3 Flash", replacement: "gemini-4-hydrogen-low" });
 
 // Gemini 3.1 Pro has no successor on this backend; point at the closest live options.
 for (const id of [
