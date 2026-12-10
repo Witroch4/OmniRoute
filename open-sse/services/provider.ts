@@ -106,6 +106,27 @@ function buildAnthropicCompatibleUrl(baseUrl) {
 export function detectFormatFromEndpoint(body, endpointPath = "") {
   const path = String(endpointPath || "");
 
+  // #14165: the /v1beta Gemini ingress converts gemini -> openai chat format
+  // before re-entering handleChat while the request URL keeps its /v1beta
+  // path. With no path branch, detectFormat's `max_tokens` heuristic misread
+  // the converted body (messages + max_tokens) as claude, so non-streaming
+  // replies came back anthropic-shaped and streaming replies were empty. The
+  // ingress always produces an openai chat body; a body that still carries
+  // the raw gemini `contents` envelope keeps the body-based detection.
+  //
+  // This branch runs FIRST: the ingress path carries caller-chosen segments
+  // (/v1beta/models/<provider>/<model>:<action>), so a provider named
+  // `antigravity` (or a segment like `messages`) must not reach the keyword
+  // branches below. `/v1beta/models/antigravity/<m>:streamGenerateContent`
+  // used to match the /antigravity carve-out, skip the openai→antigravity
+  // translation and send `messages` to Cloud Code (400 "Unknown name").
+  if (/\/v1beta(?:\/|$)/i.test(path) || /^v1beta(?:\/|$)/i.test(path)) {
+    if (body && typeof body === "object" && Array.isArray(body.contents)) {
+      return detectFormat(body);
+    }
+    return "openai";
+  }
+
   if (/\/responses(?=\/|$)/i.test(path) || /^responses(?=\/|$)/i.test(path)) {
     return "openai-responses";
   }
@@ -121,19 +142,6 @@ export function detectFormatFromEndpoint(body, endpointPath = "") {
   // a cloudcode reply regardless of which provider actually served it.
   if (/\/antigravity(?=\/|:|$)/i.test(path) || /^antigravity(?=\/|:|$)/i.test(path)) {
     return "antigravity";
-  }
-
-  // #14165: the /v1beta Gemini ingress converts gemini -> openai chat format
-  // before re-entering handleChat while the request URL keeps its /v1beta
-  // path. With no path branch, detectFormat's `max_tokens` heuristic misread
-  // the converted body (messages + max_tokens) as claude, so non-streaming
-  // replies came back anthropic-shaped and streaming replies were empty. The
-  // ingress always produces an openai chat body; a body that still carries
-  // the raw gemini `contents` envelope keeps the body-based detection below.
-  if (/\/v1beta(?:\/|$)/i.test(path) || /^v1beta(?:\/|$)/i.test(path)) {
-    if (!(body && typeof body === "object" && body.contents && Array.isArray(body.contents))) {
-      return "openai";
-    }
   }
 
   if (
