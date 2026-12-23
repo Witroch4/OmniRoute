@@ -45,6 +45,7 @@ import {
   verifyDashboardSessionToken,
 } from "@/shared/utils/dashboardSessionToken";
 import { getRadarAdminUrl } from "@/lib/radar/links";
+import { resolveClaudeNativeContingencyTarget } from "@/sse/handlers/chat/claudeNativeContingency";
 import {
   AUTHZ_HEADER_AUTH_ID,
   AUTHZ_HEADER_AUTH_KIND,
@@ -119,6 +120,27 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
     return JSON.stringify(a) === JSON.stringify(b);
   } catch {
     return false;
+  }
+}
+
+/**
+ * The two Claude contingencies exclude each other: enabling one turns the other off, keeping the
+ * rest of its configuration (SIWC target, connection and mode). Native wins if a body enables both.
+ */
+function withExclusiveClaudeContingency(
+  body: Record<string, unknown>,
+  current: Record<string, unknown>
+): void {
+  const isEnabled = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && "enabled" in value && value.enabled === true;
+  if (isEnabled(body.claudeNativeContingency)) {
+    const siwc = body.claudeSiwcContingency ?? current.claudeSiwcContingency;
+    if (isEnabled(siwc)) body.claudeSiwcContingency = { ...siwc, enabled: false };
+  } else if (
+    isEnabled(body.claudeSiwcContingency) &&
+    isEnabled(body.claudeNativeContingency ?? current.claudeNativeContingency)
+  ) {
+    body.claudeNativeContingency = { enabled: false };
   }
 }
 
@@ -235,6 +257,8 @@ export async function GET(request: Request) {
         // Owner-only operational link. This route is management-authenticated;
         // the URL has no public default and is omitted from static client code.
         radarAdminUrl: await resolveOwnerRadarAdminUrl(request),
+        // Read-only: the Sonnet the native Claude contingency would serve right now.
+        claudeNativeContingencyTarget: await resolveClaudeNativeContingencyTarget(),
         ...(cliproxyapiModelMapping !== null
           ? { cliproxyapi_model_mapping: cliproxyapiModelMapping }
           : {}),
@@ -461,6 +485,7 @@ export async function PATCH(request: Request) {
 
     // Snapshot BEFORE the write so the success row can record a real diff.
     const beforeSnapshot = (await getSettings()) as Record<string, unknown>;
+    withExclusiveClaudeContingency(body, beforeSnapshot);
     let settings: Awaited<ReturnType<typeof getSettings>>;
     try {
       settings = await updateSettings(body, { expectedRevision });

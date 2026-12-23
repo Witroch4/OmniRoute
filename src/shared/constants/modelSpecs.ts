@@ -21,6 +21,13 @@ export interface ModelSpec {
   // (upstream returns 400). Used to normalize the request when a combo/route substitutes
   // this model after the client already chose `disabled`. See issue #3554.
   rejectsThinkingDisabled?: boolean;
+  // Accepts `thinking.type:"between_tools"`. Only Claude Sonnet 5.5 does; every other
+  // adaptive-only Claude model returns 400 for it, so the field is dropped on a model swap.
+  supportsBetweenToolsThinking?: boolean;
+  // Effort to use when an unsupported "no thinking" choice (`disabled` / `between_tools`) had to
+  // be dropped and the client named no effort. Anthropic's migration guide: omit `thinking` and
+  // start at `low`, the closest these models get to answering without thinking first.
+  effortWhenThinkingDropped?: "low";
   // Model ONLY supports adaptive thinking: manual extended thinking was removed. Sending
   // `thinking.type:"enabled"` or any `thinking.budget_tokens` returns HTTP 400; reasoning
   // is steered exclusively by `output_config.effort` (low/medium/high/xhigh/max). True for
@@ -498,8 +505,28 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     supportsVision: true,
     adaptiveThinkingOnly: true,
     rejectsThinkingDisabled: true,
+    supportsBetweenToolsThinking: true,
     rejectsForcedToolChoice: true,
     aliases: BEDROCK_CLAUDE_ALIASES("claude-sonnet-5-5"),
+  },
+
+  // ── Claude Sonnet 5.6 ───────────────────────────────────────────
+  // Without its own row the id falls through to the `claude-sonnet-5` prefix, which still
+  // accepts `disabled` and forced tool_choice; Sonnet 5.6 answers 400 to both, and also to
+  // `between_tools`, which Sonnet 5.5 accepts.
+  "claude-sonnet-5-6": {
+    maxOutputTokens: 128000,
+    contextWindow: 1000000,
+    defaultThinkingBudget: 32000,
+    thinkingBudgetCap: 120000,
+    supportsThinking: true,
+    supportsTools: true,
+    supportsVision: true,
+    adaptiveThinkingOnly: true,
+    rejectsThinkingDisabled: true,
+    effortWhenThinkingDropped: "low",
+    rejectsForcedToolChoice: true,
+    aliases: BEDROCK_CLAUDE_ALIASES("claude-sonnet-5-6", "claude-sonnet-5.6"),
   },
 
   // ── Claude Opus 4.6 ─────────────────────────────────────────────
@@ -535,6 +562,22 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     aliases: BEDROCK_CLAUDE_ALIASES("claude-opus-4-7", "claude-opus-4.7"),
   },
 
+  // ── Claude Fable 5.2 ────────────────────────────────────────────
+  "claude-fable-5-2": {
+    maxOutputTokens: 128000,
+    contextWindow: 1000000,
+    defaultThinkingBudget: 32000,
+    thinkingBudgetCap: 120000,
+    supportsThinking: true,
+    supportsTools: true,
+    supportsVision: true,
+    rejectsThinkingDisabled: true,
+    effortWhenThinkingDropped: "low",
+    adaptiveThinkingOnly: true,
+    rejectsForcedToolChoice: true,
+    aliases: BEDROCK_CLAUDE_ALIASES("claude-fable-5-2", "claude-fable-5.2"),
+  },
+
   // ── Claude Fable 5.1 ────────────────────────────────────────────
   "claude-fable-5-1": {
     maxOutputTokens: 128000,
@@ -564,6 +607,23 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     // …and, like Opus 4.7+, rejects manual budgets/`type:"enabled"` (adaptive-only).
     adaptiveThinkingOnly: true,
     aliases: BEDROCK_CLAUDE_ALIASES("claude-fable-5"),
+  },
+
+  // ── Claude Opus 5.6 ─────────────────────────────────────────────
+  "claude-opus-5-6": {
+    maxOutputTokens: 128000,
+    contextWindow: 1000000,
+    defaultThinkingBudget: 32000,
+    thinkingBudgetCap: 120000,
+    supportsThinking: true,
+    supportsTools: true,
+    supportsVision: true,
+    rejectsThinkingDisabled: true,
+    effortWhenThinkingDropped: "low",
+    adaptiveThinkingOnly: true,
+    rejectsForcedToolChoice: true,
+    defaultReasoningEffort: "medium",
+    aliases: BEDROCK_CLAUDE_ALIASES("claude-opus-5-6", "claude-opus-5.6"),
   },
 
   // ── Claude Opus 5.5 ─────────────────────────────────────────────
@@ -1111,16 +1171,18 @@ export function normalizeThinkingForModel<T extends Record<string, unknown>>(
   modelId: string
 ): T {
   const thinking = body?.thinking as Record<string, unknown> | undefined;
-  if (
-    thinking &&
+  const spec = getModelSpec(modelId);
+  const rejected =
+    !!thinking &&
     typeof thinking === "object" &&
-    thinking.type === "disabled" &&
-    getModelSpec(modelId)?.rejectsThinkingDisabled
-  ) {
-    const { thinking: _omitted, ...rest } = body as Record<string, unknown>;
-    return normalizeForcedToolChoiceForModel(rest as T, modelId);
-  }
-  return normalizeForcedToolChoiceForModel(body, modelId);
+    ((thinking.type === "disabled" && spec?.rejectsThinkingDisabled === true) ||
+      (thinking.type === "between_tools" &&
+        spec?.adaptiveThinkingOnly === true &&
+        spec.supportsBetweenToolsThinking !== true));
+  if (!rejected) return normalizeForcedToolChoiceForModel(body, modelId);
+
+  const { thinking: _omitted, ...rest } = body as Record<string, unknown>;
+  return normalizeForcedToolChoiceForModel(rest as T, modelId);
 }
 
 /**

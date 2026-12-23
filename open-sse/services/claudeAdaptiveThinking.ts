@@ -1,5 +1,6 @@
 import {
   getMaxEffortWhenThinkingDisabled,
+  getModelSpec,
   isAdaptiveThinkingOnly,
 } from "@/shared/constants/modelSpecs.ts";
 
@@ -87,4 +88,31 @@ export function normalizeClaudeDisabledThinkingEffort<T extends Record<string, u
     ...body,
     output_config: { ...outputConfig, effort: disabledEffortCap },
   };
+}
+
+/**
+ * Keep a "no thinking" request cheap on models that cannot turn thinking off.
+ *
+ * `normalizeThinkingForModel` drops `thinking.type:"disabled"` / `"between_tools"` where the model
+ * rejects it, which leaves adaptive thinking at the model's default effort. Anthropic's Sonnet 5.6
+ * migration guide pairs that change with `low` effort, so a request that asked for no thinking
+ * (short classifier and title calls with a small `max_tokens`) does not spend its output on it.
+ * An effort the client named always wins. Direct Anthropic providers only, like the rule above.
+ */
+export function applyDroppedThinkingEffort<T extends Record<string, unknown>>(
+  before: Record<string, unknown>,
+  after: T,
+  model: string,
+  provider: string | null | undefined
+): T {
+  if (!provider || !DIRECT_ANTHROPIC_API_PROVIDERS.has(provider)) return after;
+  if (before.thinking === undefined || after.thinking !== undefined) return after;
+  const effort = getModelSpec(model)?.effortWhenThinkingDropped;
+  if (!effort) return after;
+
+  const outputConfig = asRecord(after.output_config) ?? {};
+  const named =
+    outputConfig.effort ?? after.reasoning_effort ?? asRecord(after.reasoning)?.effort ?? null;
+  if (named !== null) return after;
+  return { ...after, output_config: { ...outputConfig, effort } };
 }

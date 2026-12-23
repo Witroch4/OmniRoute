@@ -114,6 +114,10 @@ import {
   shouldDeferClaudeSiwcAvailability,
 } from "./chat/claudeSiwcAvailability";
 import {
+  applyClaudeNativeContingency,
+  resolveClaudeNativeContingency,
+} from "./chat/claudeNativeContingency";
+import {
   type ClaudeSiwcContingencyRoute,
   resolveClaudeSiwcContingency,
   resolveClaudeSiwcSourceModel,
@@ -1304,8 +1308,18 @@ async function handleChatImplementation(
       }
       if (modelInfo?.errorType === "model_not_found") return "model_not_in_catalog";
       const provider = comboCheckProvider(modelString, modelInfo, target?.providerId);
-      const resolvedModel = modelInfo.model || modelString;
-      if (await shouldDeferClaudeSiwcAvailability(provider || "", resolvedModel, settings))
+      // Native contingency: the target is served by the newest Sonnet, so its own availability
+      // (an exhausted Opus/Fable quota included) says nothing about this request.
+      const nativeRoute = await resolveClaudeNativeContingency(
+        provider,
+        modelInfo.model || modelString,
+        settings
+      );
+      const resolvedModel = nativeRoute?.model ?? (modelInfo.model || modelString);
+      if (
+        !nativeRoute &&
+        (await shouldDeferClaudeSiwcAvailability(provider || "", resolvedModel, settings))
+      )
         return true;
       const githubGate = await ghComboGate(comboPreselectedCredentials, provider, resolvedModel);
       if (githubGate !== null) return githubGate;
@@ -1854,7 +1868,21 @@ async function handleSingleModelChat(
   // is then skipped. `segmented` lets model-budget routing pick the final Claude family FIRST
   // (Fable → Opus → Sonnet ladders included) and substitutes that final model: Fable/Opus →
   // Sol latest, Sonnet → Terra latest, Haiku → Luna latest. Billing keeps the client's ask.
-  const contingencyMode = await getClaudeSiwcContingencyMode();
+  // Native Claude contingency comes before both: Fable/Opus/Sonnet are served by the newest
+  // Sonnet and Haiku by itself, so neither family budgets nor SIWC apply to a covered request.
+  const nativeRoute = await applyClaudeNativeContingency(
+    runtimeOptions.providerId || resolvedProvider,
+    model,
+    body,
+    apiKeyInfo?.name
+  );
+  if (nativeRoute && nativeRoute.model !== model) {
+    billedProvider = resolvedProvider;
+    billedModel = model;
+    // Same HAZARD as the budget redirect below: body.model carries the SERVED model from here on.
+    ({ model, body } = nativeRoute);
+  }
+  const contingencyMode = nativeRoute ? null : await getClaudeSiwcContingencyMode();
   let contingency: ClaudeSiwcContingencyRoute | undefined;
   /** Applies the substitution to the request state; returns the route, a rejection, or null. */
   const applyClaudeSiwcContingency = async (): Promise<
@@ -1914,12 +1942,12 @@ async function handleSingleModelChat(
     });
     return route;
   };
-  if (contingencyMode !== "segmented") {
+  if (!nativeRoute && contingencyMode !== "segmented") {
     const applied = await applyClaudeSiwcContingency();
     if (applied instanceof Response) return applied;
     contingency = applied ?? undefined;
   }
-  if (!contingency && apiKeyInfo?.id) {
+  if (!nativeRoute && !contingency && apiKeyInfo?.id) {
     const budgetRedirect = await resolveModelBudgetRedirect({
       apiKeyId: apiKeyInfo.id,
       provider: resolvedProvider,

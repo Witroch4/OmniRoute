@@ -34,36 +34,36 @@ test("isNewerModelVersion orders by the version digits and ignores date snapshot
 test("getLongContextUpgradeModel picks the NEWEST newer sibling of the same family", () => {
   assert.equal(
     getLongContextUpgradeModel("claude", "claude-sonnet-4-6", new Set(["claude-sonnet-4-6"])),
-    "claude-sonnet-5-5"
+    "claude-sonnet-5-6"
   );
   // Same pick from a dated snapshot id.
   assert.equal(
     getLongContextUpgradeModel("claude", "claude-sonnet-4-5-20250929", new Set()),
-    "claude-sonnet-5-5"
+    "claude-sonnet-5-6"
   );
 });
 
 test("getLongContextUpgradeModel keeps the provider prefix shape of the input", () => {
   assert.equal(
     getLongContextUpgradeModel("claude", "claude/claude-sonnet-4-6", new Set()),
-    "claude/claude-sonnet-5-5"
+    "claude/claude-sonnet-5-6"
   );
   assert.equal(
     getLongContextUpgradeModel("claude", "cc/claude-sonnet-4-6", new Set()),
-    "cc/claude-sonnet-5-5"
+    "cc/claude-sonnet-5-6"
   );
 });
 
 test("getLongContextUpgradeModel skips tried models and walks down to the next newer one", () => {
   assert.equal(
-    getLongContextUpgradeModel("claude", "claude-sonnet-4-6", new Set(["claude-sonnet-5-5"])),
-    "claude-sonnet-5"
+    getLongContextUpgradeModel("claude", "claude-sonnet-4-6", new Set(["claude-sonnet-5-6"])),
+    "claude-sonnet-5-5"
   );
   assert.equal(
     getLongContextUpgradeModel(
       "claude",
       "claude-sonnet-4-6",
-      new Set(["claude-sonnet-5-5", "claude-sonnet-5"])
+      new Set(["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5"])
     ),
     null
   );
@@ -71,7 +71,7 @@ test("getLongContextUpgradeModel skips tried models and walks down to the next n
 
 test("getLongContextUpgradeModel never leaves the family, never downgrades, never leaves Claude", () => {
   // Newest of the family: nothing to upgrade to.
-  assert.equal(getLongContextUpgradeModel("claude", "claude-sonnet-5-5", new Set()), null);
+  assert.equal(getLongContextUpgradeModel("claude", "claude-sonnet-5-6", new Set()), null);
   // A Sonnet request is never handed to an Opus (different price tier, not an overflow rule).
   const upgraded = getLongContextUpgradeModel("claude", "claude-sonnet-4-6", new Set());
   assert.match(String(upgraded), /^claude-sonnet-/);

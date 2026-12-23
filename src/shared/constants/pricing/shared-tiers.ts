@@ -133,6 +133,24 @@ export const CLAUDE_FABLE_5_1_PRICING = {
   cache_creation: 12.5,
 };
 
+// Claude 5.6 / 5.2 list prices (platform.claude.com pricing page, read 2026-12-23). Opus 5.6 costs
+// the same as Opus 5.5; Sonnet 5.6 differs from Sonnet 5.5 only in the cache read.
+export const CLAUDE_FABLE_5_2_PRICING = {
+  input: 8.0,
+  output: 40.0,
+  cached: 0.2,
+  reasoning: 40.0,
+  cache_creation: 10.0,
+};
+
+export const CLAUDE_SONNET_5_6_PRICING = {
+  input: 2.0,
+  output: 10.0,
+  cached: 0.1,
+  reasoning: 10.0,
+  cache_creation: 2.5,
+};
+
 export const CLAUDE_OPUS_5_5_PRICING = {
   input: 4.0,
   output: 20.0,

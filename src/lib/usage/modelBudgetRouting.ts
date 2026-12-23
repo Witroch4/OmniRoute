@@ -61,7 +61,8 @@ const inertRulesWarned = new Set<string>();
 // the only signal an operator gets that a configured rule can never advance.
 const structuralSpendMismatchWarned = new Set<string>();
 
-async function getSyncedModelIds(provider: string): Promise<readonly string[]> {
+/** Model ids the provider's live (synced) catalog reports; empty when it cannot be read. */
+export async function getSyncedModelIds(provider: string): Promise<readonly string[]> {
   try {
     const catalog = await getActiveSyncedCatalog(provider);
     return catalog.models

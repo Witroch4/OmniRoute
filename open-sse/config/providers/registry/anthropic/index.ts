@@ -17,6 +17,17 @@ export const anthropicProvider: RegistryEntry = {
   },
   models: [
     {
+      id: "claude-fable-5-2",
+      name: "Claude Fable 5.2",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
+    },
+    {
       id: "claude-fable-5-1",
       name: "Claude Fable 5.1",
       contextLength: 1000000,
@@ -34,6 +45,17 @@ export const anthropicProvider: RegistryEntry = {
       supportsReasoning: true,
       supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
       supportsXHighEffort: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
+    },
+    {
+      id: "claude-opus-5-6",
+      name: "Claude Opus 5.6",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
       unsupportedParams: ["temperature", "top_p", "top_k"],
     },
     {
@@ -88,6 +110,17 @@ export const anthropicProvider: RegistryEntry = {
       name: "Claude Opus 4.5",
       supportsReasoning: true,
       supportedThinkingEfforts: ["low", "medium", "high"],
+    },
+    {
+      id: "claude-sonnet-5-6",
+      name: "Claude Sonnet 5.6",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
     },
     {
       id: "claude-sonnet-5-5",

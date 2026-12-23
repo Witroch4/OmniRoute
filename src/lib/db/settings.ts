@@ -207,6 +207,7 @@ export async function getSettings() {
     comboAutoPromoteEnabled: false,
     codexServiceTier: { enabled: false },
     claudeSiwcContingency: { enabled: false, targetModel: "", connectionId: "" },
+    claudeNativeContingency: { enabled: false },
     claudeFastMode: {
       enabled: false,
       supportedModels: [

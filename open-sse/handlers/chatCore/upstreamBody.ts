@@ -25,6 +25,7 @@ import { getForcedReasoningEffort } from "../../utils/reasoningRuleContext.ts";
 import { resolveReasoningControl } from "../../utils/reasoningControl.ts";
 import { normalizeThinkingForModel } from "@/shared/constants/modelSpecs.ts";
 import {
+  applyDroppedThinkingEffort,
   normalizeClaudeAdaptiveThinking,
   normalizeClaudeDisabledThinkingEffort,
 } from "../../services/claudeAdaptiveThinking.ts";
@@ -343,7 +344,12 @@ function normalizeAttemptBody(opts: PrepareUpstreamBodyOptions): Body {
     translatedBody.thinking !== undefined ||
     hasExplicitTemplateReasoning;
   let bodyToSend: Body = { ...structuredClone(translatedBody), model: modelToCall };
-  bodyToSend = normalizeThinkingForModel(bodyToSend, modelToCall);
+  bodyToSend = applyDroppedThinkingEffort(
+    bodyToSend,
+    normalizeThinkingForModel(bodyToSend, modelToCall),
+    modelToCall,
+    provider
+  );
   bodyToSend = normalizeClaudeAdaptiveThinking(bodyToSend, modelToCall);
   bodyToSend = normalizeClaudeDisabledThinkingEffort(bodyToSend, modelToCall, provider);
   bodyToSend = normalizeClaudeHaikuConstraints(bodyToSend, modelToCall);

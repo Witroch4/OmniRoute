@@ -13,7 +13,9 @@ import {
   GPT_6_ASTRA_PRICING,
   GPT_6_LUNA_PRICING,
   GPT_6_SOL_PRICING,
+  CLAUDE_FABLE_5_2_PRICING,
   CLAUDE_FABLE_5_1_PRICING,
+  CLAUDE_SONNET_5_6_PRICING,
   CLAUDE_FABLE_5_PRICING,
   CLAUDE_OPUS_5_5_PRICING,
   CLAUDE_OPUS_5_PRICING,
@@ -248,13 +250,16 @@ export const DEFAULT_PRICING_FRONTIER = {
     // Common model IDs (without dates) used across providers
     // Intentional duplicates of dot-notation variants (e.g. claude-opus-4.6)
     // to cover hyphen-notation IDs (claude-opus-4-6) used by some clients
+    "claude-fable-5-2": CLAUDE_FABLE_5_2_PRICING,
     "claude-fable-5-1": CLAUDE_FABLE_5_1_PRICING,
     "claude-fable-5": CLAUDE_FABLE_5_PRICING,
     // Opus 5.5 $4/$20 (cache read $0.20) and Sonnet 5.5 $2/$10 (cache read $0.20): the
     // fork's rows and upstream's constants carry the same values.
+    "claude-opus-5-6": CLAUDE_OPUS_5_5_PRICING,
     "claude-opus-5-5": CLAUDE_OPUS_5_5_PRICING,
     "claude-opus-5": CLAUDE_OPUS_5_PRICING,
     "claude-sonnet-5": CLAUDE_SONNET_5_PRICING,
+    "claude-sonnet-5-6": CLAUDE_SONNET_5_6_PRICING,
     "claude-sonnet-5-5": CLAUDE_SONNET_5_PRICING,
     "claude-opus-4.8": CLAUDE_OPUS_4_PRICING,
     "claude-opus-4-8": CLAUDE_OPUS_4_PRICING,

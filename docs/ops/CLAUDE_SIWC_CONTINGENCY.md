@@ -1,8 +1,41 @@
 ---
-title: "Claude Code contingency through Witdev SIWC"
+title: "Claude Code contingencies: Witdev SIWC and native Sonnet"
 ---
 
-# Claude Code contingency through Witdev SIWC
+# Claude Code contingencies: Witdev SIWC and native Sonnet
+
+Two switches, never both on: the settings route turns one off when the other is turned on
+and keeps its stored configuration.
+
+| Switch | Setting                   | Who answers                                    |
+| ------ | ------------------------- | ---------------------------------------------- |
+| SIWC   | `claudeSiwcContingency`   | GPT models through Witdev SIWC                 |
+| Native | `claudeNativeContingency` | the newest Claude Sonnet; Haiku stays on Haiku |
+
+## Native contingency
+
+```json
+{ "claudeNativeContingency": { "enabled": false } }
+```
+
+While it is on, every Fable, Opus and Sonnet request on the native `claude` provider is
+served by the newest Sonnet of the live synced catalog (the static registry is the reserve
+for an empty catalog). No model name is stored, so a new Sonnet takes over by itself.
+`GET /api/settings` reports the current choice in `claudeNativeContingencyTarget`.
+
+- It applies to every API key. Per-family budget rules and SIWC are skipped for the request.
+- Permission gates still use the requested model: a key that blocks a model stays blocked.
+- Billing, the key's USD limits and the model echoed to the client stay on the requested model.
+- `speed` and a `fallbacks` list are removed, because a Sonnet rejects them. Thinking,
+  `tool_choice` and sampling fields follow the served model's own spec.
+- Combo availability checks look at the Sonnet that will serve the request.
+- Each substitution is logged as `CLAUDE_NATIVE_CONTINGENCY` and audited as
+  `routing.claude_native_contingency`.
+
+Code: `src/sse/handlers/chat/claudeNativeContingency.ts`. Tests:
+`tests/unit/claude-native-contingency.test.ts`.
+
+## SIWC contingency
 
 The Claude Code provider page has an opt-in **SIWC contingency · Terra latest** switch.
 When enabled, authorized Claude Code Opus, Sonnet and Haiku requests use the configured

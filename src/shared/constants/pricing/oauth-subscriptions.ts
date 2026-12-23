@@ -4,7 +4,9 @@
  */
 import {
   GPT_6_ASTRA_PRICING,
+  CLAUDE_FABLE_5_2_PRICING,
   CLAUDE_FABLE_5_1_PRICING,
+  CLAUDE_SONNET_5_6_PRICING,
   CLAUDE_OPUS_5_5_PRICING,
   CLAUDE_OPUS_5_PRICING,
   CLAUDE_SONNET_5_PRICING,
@@ -126,6 +128,7 @@ const GPT_6_LUNA_CODEX_PRICING = {
 
 export const DEFAULT_PRICING_OAUTH = {
   cc: {
+    "claude-fable-5-2": CLAUDE_FABLE_5_2_PRICING,
     "claude-fable-5-1": CLAUDE_FABLE_5_1_PRICING,
     "claude-fable-5": {
       input: 10.0,
@@ -137,6 +140,7 @@ export const DEFAULT_PRICING_OAUTH = {
     // Opus 5 $5/$25 (cache read 0.1x, 5m cache write 1.25x); Opus 5.5 is priced BELOW
     // it ($4/$20, cache read $0.20). Each needs its own row: the `claude-opus-*` family
     // anchor would bill 5.5 at Opus 4.8 rates, 25% too high. Same values as the fork's rows.
+    "claude-opus-5-6": CLAUDE_OPUS_5_5_PRICING,
     "claude-opus-5-5": CLAUDE_OPUS_5_5_PRICING,
     "claude-opus-5": CLAUDE_OPUS_5_PRICING,
     "claude-opus-4-8": {
@@ -176,6 +180,7 @@ export const DEFAULT_PRICING_OAUTH = {
     },
     // Sonnet 5.5: $2 / $10 per MTok, cache read 0.1x ($0.20), 5m write 1.25x
     // (platform.claude.com models overview, read 2026-09-28).
+    "claude-sonnet-5-6": CLAUDE_SONNET_5_6_PRICING,
     "claude-sonnet-5-5": CLAUDE_SONNET_5_PRICING,
     "claude-opus-4-5-20251101": {
       input: 5.0,

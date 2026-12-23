@@ -121,7 +121,7 @@ test("a long-context gate on Sonnet 4.6 is re-served by the newest Sonnet, witho
 
   assert.equal(response.status, 200);
   assert.equal(body.choices[0].message.content, "served by the substitute");
-  assert.deepEqual(seen, ["claude-sonnet-4-6", "claude-sonnet-5-5"]);
+  assert.deepEqual(seen, ["claude-sonnet-4-6", "claude-sonnet-5-6"]);
 
   // The gate is a verdict on the request, not on the account: no cooldown was armed.
   const cooldown = await cooldownOf(connectionId);
@@ -147,7 +147,7 @@ test("a STREAMING request refused by the gate is re-served as a stream by the su
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") || "", /text\/event-stream/);
   assert.match(text, /streamed by the substitute/);
-  assert.deepEqual(seen, ["claude-sonnet-4-6", "claude-sonnet-5-5"]);
+  assert.deepEqual(seen, ["claude-sonnet-4-6", "claude-sonnet-5-6"]);
   const cooldown = await cooldownOf(connectionId);
   assert.ok(!cooldown, `account was cooled down: ${cooldown}`);
 });
@@ -185,10 +185,10 @@ test("the newest family member has nothing to upgrade to: the error returns, no 
     return anthropicError(429, GATE_MESSAGE);
   };
 
-  const response = await handleChat(buildRequest({ body: chatBody("claude/claude-sonnet-5-5") }));
+  const response = await handleChat(buildRequest({ body: chatBody("claude/claude-sonnet-5-6") }));
 
   assert.equal(response.status, 429);
-  assert.deepEqual(seen, ["claude-sonnet-5-5"]);
+  assert.deepEqual(seen, ["claude-sonnet-5-6"]);
   const cooldown = await cooldownOf(connectionId);
   assert.ok(!cooldown, `account was cooled down: ${cooldown}`);
 });

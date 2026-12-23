@@ -28,6 +28,17 @@ export const claudeProvider: RegistryEntry = {
   },
   models: [
     {
+      id: "claude-fable-5-2",
+      name: "Claude Fable 5.2",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
+    },
+    {
       id: "claude-fable-5-1",
       name: "Claude Fable 5.1",
       contextLength: 1000000,
@@ -52,10 +63,22 @@ export const claudeProvider: RegistryEntry = {
       supportsXHighEffort: true,
       unsupportedParams: ["temperature", "top_p", "top_k"],
     },
+    // Claude Opus 5.6 (1M context, 128K output, $4/$20). Newest Opus: budget-rule overflow to
+    // `claude-opus-*` lands here (the resolver picks the highest version, see
+    // lib/usage/modelFamilyGlob.ts). Fork: newest-first, so it is also the cc/ Opus default.
+    {
+      id: "claude-opus-5-6",
+      name: "Claude Opus 5.6",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
+    },
     // Claude Opus 5.5 — launched 2026-09-23 (1M context, 128K output, $4/$20).
-    // Newest Opus, so budget-rule overflow to `claude-opus-*` lands here (the
-    // resolver picks the highest version, see lib/usage/modelFamilyGlob.ts).
-    // Fork: listed BEFORE Opus 5 (newest-first), so it is also the cc/ Opus default.
+    // Fork: listed BEFORE Opus 5 (newest-first).
     // Upstream keeps Opus 5 first for connections whose live catalog predates the
     // launch (#14612); the fork's accounts serve Opus 5.5 (verified live 2026-09-23).
     {
@@ -117,9 +140,22 @@ export const claudeProvider: RegistryEntry = {
       supportsReasoning: true,
       supportedThinkingEfforts: ["low", "medium", "high"],
     },
+    // Claude Sonnet 5.6 (1M context, 128K output, $2/$10, adaptive thinking, default effort
+    // medium, efforts up to max). Newest Sonnet, so budget-rule overflow to `claude-sonnet-*`
+    // and the native Claude contingency land here (lib/usage/modelFamilyGlob.ts).
+    {
+      id: "claude-sonnet-5-6",
+      name: "Claude Sonnet 5.6",
+      contextLength: 1000000,
+      maxOutputTokens: 128000,
+      supportsReasoning: true,
+      supportedThinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      supportsXHighEffort: true,
+      supportsVision: true,
+      unsupportedParams: ["temperature", "top_p", "top_k"],
+    },
     // Claude Sonnet 5.5 — launched 2026-09-28 (1M context, 128K output, $2/$10,
-    // adaptive thinking, default effort high). Newest Sonnet, so budget-rule
-    // overflow to `claude-sonnet-*` lands here (lib/usage/modelFamilyGlob.ts).
+    // adaptive thinking, default effort high).
     {
       id: "claude-sonnet-5-5",
       name: "Claude Sonnet 5.5",

@@ -19,6 +19,10 @@ import { resolveConnectionRestrictions } from "../../services/connectionRestrict
 import { resolveModelOrError } from "../chatHelpers";
 import { createVisibleResolvedModelGate } from "./resolvedModelPolicy";
 import { withHiddenModelGate } from "./hiddenModelGate";
+import {
+  claudeNativeCoverageFor,
+  isClaudeNativeContingencyEnabled,
+} from "./claudeNativeContingency";
 import { claudeSiwcContingencyMode, claudeSiwcTargetSegment } from "./claudeSiwcAvailability";
 
 type SourcePolicy = {
@@ -60,14 +64,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Keep legacy bare Claude ids on the operator-selected provider while contingency is on. */
+/** Keep legacy bare Claude ids on the operator-selected provider while either contingency is on. */
 export async function resolveClaudeSiwcSourceModel(modelStr: string): Promise<string> {
   if (modelStr.includes("/")) return modelStr;
   const settings = await getCachedSettings();
   const mode = claudeSiwcContingencyMode(settings.claudeSiwcContingency);
-  return mode !== null &&
-    claudeSiwcTargetSegment(mode, modelStr) !== null &&
-    settings.preferClaudeCodeForUnprefixedClaudeModels === true
+  const covered = isClaudeNativeContingencyEnabled(settings)
+    ? claudeNativeCoverageFor(modelStr) !== null
+    : mode !== null && claudeSiwcTargetSegment(mode, modelStr) !== null;
+  return covered && settings.preferClaudeCodeForUnprefixedClaudeModels === true
     ? `claude/${modelStr}`
     : modelStr;
 }

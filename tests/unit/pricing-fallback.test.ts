@@ -35,8 +35,9 @@ test("empty model id falls back to the estimated guess without throwing", () => 
 });
 
 test("table hits are untouched", () => {
-  // Fork: +1 row (claude-haiku-5-5, registered 2026-10-07).
-  assert.equal(Object.keys(KNOWN_MODEL_PRICING).length, 24);
+  // Fork: +1 row (claude-haiku-5-5, registered 2026-10-07) and +3 on 2026-12-23
+  // (claude-sonnet-5-6, claude-opus-5-6, claude-fable-5-2).
+  assert.equal(Object.keys(KNOWN_MODEL_PRICING).length, 27);
   assert.deepEqual(getModelPricing("openai", "gpt-4o"), {
     ...KNOWN_MODEL_PRICING["gpt-4o"],
     isEstimated: false,

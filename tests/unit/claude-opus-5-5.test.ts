@@ -67,13 +67,13 @@ test("Claude Opus 5.5 is registered only on verified launch surfaces", () => {
   );
 });
 
-// Fork divergence: the claude registry is newest-first (Opus 5.5 before Opus 5), so the
-// cc/ Opus default is Opus 5.5. Upstream keeps Opus 5 first for connections whose live
-// catalog predates the launch (#14612); the fork's accounts serve Opus 5.5 (verified live
-// 2026-09-23) and tests/unit/opus55-gpt6-catalog.test.ts locks the newest-first order.
-test("Claude Code CLI defaults the cc/ Opus slot to the newest Opus (fork: Opus 5.5)", () => {
+// Fork divergence: the claude registry is newest-first (Opus 5.6, 5.5, 5), so the cc/ Opus
+// default is Opus 5.6. Upstream keeps Opus 5 first for connections whose live catalog predates
+// the launch (#14612); the fork's accounts list Opus 5.6 (live catalog, 2026-12-23) and
+// tests/unit/opus55-gpt6-catalog.test.ts locks the newest-first order.
+test("Claude Code CLI defaults the cc/ Opus slot to the newest Opus (fork: Opus 5.6)", () => {
   const { opus } = getClaudeCodeDefaultModels();
-  assert.equal(opus, "claude-opus-5-5");
+  assert.equal(opus, "claude-opus-5-6");
 });
 
 test("Claude Opus 5.5 has native 1M context and always-on adaptive thinking", () => {

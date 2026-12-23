@@ -317,6 +317,9 @@ const CONTEXT_1M_NATIVE_MODEL_PREFIXES = ["claude-opus-5"];
 const MID_CONVERSATION_SYSTEM_MODEL_PREFIXES = [
   "claude-opus",
   "claude-fable",
+  // Hoisting these messages into top-level `system` would also change the prefix that signed
+  // the thinking blocks, which Sonnet 5.6 / Opus 5.6 / Fable 5.2 reject with a 400.
+  "claude-sonnet-5-6",
   "claude-sonnet-5-5",
   "claude-haiku-5-5",
 ];
