@@ -147,11 +147,16 @@ test("GitHub Copilot registry reflects the current supported model lineup", () =
   assert.equal(getModelTargetFormat("gh", "kimi-k3"), "openai");
 });
 
-test("verified Anthropic launch catalogs keep Fable 5.1 first", () => {
-  for (const provider of ["anthropic", "cc", "cw"]) {
+test("verified Anthropic launch catalogs keep the newest Fable first", () => {
+  // Fork: Fable 5.2 is registered on the direct Anthropic providers (2026-12-23), not on cw.
+  for (const [provider, newest] of [
+    ["anthropic", "claude-fable-5-2"],
+    ["cc", "claude-fable-5-2"],
+    ["cw", "claude-fable-5-1"],
+  ] as const) {
     assert.equal(
       getProviderModels(provider)[0]?.id,
-      "claude-fable-5-1",
+      newest,
       `${provider} must list the strongest Claude model first`
     );
   }
